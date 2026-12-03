@@ -8,6 +8,14 @@ Formato da versão: **MAIOR.MENOR.CORREÇÃO** (ex.: 1.2.3)
 Cada publicação no GitHub ganha uma versão aqui, a mesma no rodapé das telas e
 uma etiqueta (tag) `vX.Y.Z` no repositório.
 
+## 1.21.1 — 03/12/2026
+- Reiniciar_Servico.bat: além das cópias do servidor.py, encerra o processo Python que estiver segurando a porta
+  8766, confere se a porta ficou livre, sobe o serviço e testa a página por até 30 segundos. Termina dizendo OK ou
+  mostrando quem está na porta e o fim do log. A lógica fica no novo Reiniciar_Servico.ps1.
+- Serviço: grava no log "atendendo em ... (PID)" ou "NÃO SUBIU: porta em uso pelo PID x" (antes saía calado).
+  Logo após subir, faz um autoteste da própria página; se não responder, grava em dados\travamento.log onde cada
+  parte do programa estava parada.
+
 ## 1.21.0 — 23/11/2026
 - Tela nova "Relatório de Status Report": horas de um parceiro no período, por frente de trabalho (ou etapa) e
   por consultor. Lê as OS no Sankhya-Om e as tarefas da pasta do parceiro no ClickUp (só leitura), mostra uma

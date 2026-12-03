@@ -177,6 +177,69 @@ def _quote(nome):
     return quote(nome)
 
 
+def _log_servico(texto):
+    try:
+        from datetime import datetime
+        with open(nucleo.dados_arquivo("servico.log"), "a", encoding="utf-8") as f:
+            f.write(f"[{datetime.now():%d/%m %H:%M:%S}] {texto}\n")
+    except OSError:
+        pass
+
+
+def _iniciar_autoteste(url):
+    """
+    03/12/2026: o serviço subia, abria a porta e não respondia (timeout no navegador).
+    Logo após subir, ele mesmo pede /index.html. Se não responder, grava em
+    dados/travamento.log o ponto exato em que cada thread está parada.
+    O faulthandler grava mesmo se o Python inteiro estiver congelado (trava do GIL).
+    """
+    import faulthandler
+    import time
+    import urllib.request
+    try:
+        arq = open(nucleo.dados_arquivo("travamento.log"), "a", encoding="utf-8")
+        arq.write(f"\n===== autoteste do PID {os.getpid()} =====\n")
+        arq.flush()
+        faulthandler.dump_traceback_later(25, repeat=False, file=arq)
+    except Exception as e:  # noqa: BLE001
+        _log_servico(f"autoteste: não consegui preparar o diagnóstico ({e})")
+        return
+
+    def testar():
+        time.sleep(3)
+        inicio = time.time()
+        try:
+            semproxy = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+            with semproxy.open(url + "index.html", timeout=15) as r:
+                r.read()
+            faulthandler.cancel_dump_traceback_later()
+            _log_servico(f"autoteste OK: respondeu em {time.time() - inicio:.1f} s")
+        except Exception as e:  # noqa: BLE001
+            _log_servico(f"autoteste FALHOU depois de {time.time() - inicio:.1f} s ({e}); detalhes em dados\\travamento.log")
+            faulthandler.cancel_dump_traceback_later()
+            faulthandler.dump_traceback(file=arq, all_threads=True)
+            arq.flush()
+
+    threading.Thread(target=testar, daemon=True, name="autoteste").start()
+
+
+def _registrar_porta_ocupada(erro):
+    dono = "?"
+    try:
+        import subprocess
+        saida = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=10,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+        for linha in saida.splitlines():
+            col = linha.split()
+            if len(col) >= 5 and col[1].endswith(f":{PORTA}") and col[3].upper() in ("LISTENING", "ESCUTANDO"):
+                dono = col[4]
+                break
+    except Exception:  # noqa: BLE001
+        pass
+    _log_servico(f"NÃO SUBIU: porta {PORTA} já está em uso pelo PID {dono} ({erro}). "
+                 f"Se a Central não abre, rode Reiniciar_Servico.bat (encerra esse processo).")
+
+
 def main():
     url = f"http://127.0.0.1:{PORTA}/"
     abrir = CONFIG.get("abrir_navegador", True) and "--sem-navegador" not in sys.argv
@@ -185,12 +248,17 @@ def main():
         # (e o mais antigo continua respondendo). Sem ele, o segundo cai no except.
         ThreadingHTTPServer.allow_reuse_address = False
         servidor = ThreadingHTTPServer(("127.0.0.1", PORTA), Handler)
-    except OSError:
+    except OSError as e:
         # Porta ocupada: normalmente é a própria Central já aberta -- só abre a página.
+        # 03/12/2026: antes saía calado; uma cópia travada segurava a porta e o log
+        # mostrava "serviço iniciado" sem nada atender. Agora fica registrado.
+        _registrar_porta_ocupada(e)
         if abrir:
             webbrowser.open(url)
         return
     servidor.daemon_threads = True
+    _log_servico(f"atendendo em {url} (PID {os.getpid()}, Python {sys.version.split()[0]})")
+    _iniciar_autoteste(url)
     print(f"Central BP-MS rodando em {url}  (Ctrl+C para parar)")
     if abrir:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
