@@ -8,6 +8,24 @@ Formato da versão: **MAIOR.MENOR.CORREÇÃO** (ex.: 1.2.3)
 Cada publicação no GitHub ganha uma versão aqui, a mesma no rodapé das telas e
 uma etiqueta (tag) `vX.Y.Z` no repositório.
 
+## 1.22.0 — 04/12/2026
+- Aceite de OS: alerta quando a Solução fala em correção, erro, problema, defeito ou qualquer coisa que pareça bug
+  na ferramenta. A linha fica com faixa vermelha e os termos marcados, o botão "Correção/bug: ver sugestão" propõe
+  um texto sem dar a entender erro, o aviso vai por e-mail uma vez por OS e o envio fica travado até gravar o texto
+  limpo ou liberar "enviar com este texto". Termos extras em dados\termos_correcao.json.
+- Aceite de OS: a conferência começa pelas OS com "Aceite não gerado" no Experience e passa a incluir projetos em
+  qualquer status (o nome mostra "[projeto <status>]"), para não perder OS de projeto já concluído.
+- Aceite de OS: botão "Ciente" nos aceites contestados ou recusados (só marca na Central; dá para desfazer).
+- Aceite de OS, correções: tabela vazia ("Nenhuma FAP com OS no período") por erro na tela; "Revisar textos" caía
+  com trecho só de espaço; Solução repetida e "Esta OS tem N tarefas" por Sub-OS duplicadas.
+- Relatório de Status Report: coluna Etapa do projeto, Aceite (nº e situação) e Aprovador; consultor BP-MS pelo
+  nome do Detalhamento; tarefas sem OS como previsto (até o fim do mês); resumo por mês com WMS x demais
+  atendimentos e totais WMS nos resumos por frente e por consultor.
+- Conferência de OS: responsável novo do ClickUp entra sozinho na conferência e as OS dele são buscadas no OM
+  pelo e-mail Sankhya.
+- Sankhya-Om: acesso à Agenda de Recursos (usado pelo Sync para as Horas Cruzadas), abrindo a tela para pegar a
+  licença quando o OM pedir.
+
 ## 1.21.1 — 03/12/2026
 - Reiniciar_Servico.bat: além das cópias do servidor.py, encerra o processo Python que estiver segurando a porta
   8766, confere se a porta ficou livre, sobe o serviço e testa a página por até 30 segundos. Termina dizendo OK ou

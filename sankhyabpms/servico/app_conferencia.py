@@ -422,6 +422,27 @@ def _tirar_sobras_ja_gravadas_no_clickup(t, resultado):
         t.log(f"{len(achadas)} OS já estavam vinculadas a tarefas fora da visualização (campo OS Sankhya).")
 
 
+def _consultores_do_periodo(t, caminho_cu):
+    """Inclui na conferência os responsáveis novos do CSV do ClickUp e devolve as identidades
+    para a busca no OM (ver conferencia_os/consultores_auto.py). Nunca interrompe a conferência."""
+    try:
+        import consultores_auto
+        from config_conferencia import CORES, CONSULTOR_MAP, REGEX_ASSIGNEES_EXCLUIDOS
+        from dados_conferencia import carregar_clickup_de_arquivo
+        try:
+            from clickup_visao import EMAILS_RESPONSAVEIS
+        except Exception:
+            EMAILS_RESPONSAVEIS = {}
+        cu_df = carregar_clickup_de_arquivo(caminho_cu)
+        consultores_auto.registrar(cu_df, CORES, CONSULTOR_MAP, REGEX_ASSIGNEES_EXCLUIDOS,
+                                   EMAILS_RESPONSAVEIS, t.log)
+        return consultores_auto.identidades_om(consultores_auto.responsaveis_do_csv(cu_df),
+                                               EMAILS_RESPONSAVEIS, REGEX_ASSIGNEES_EXCLUIDOS)
+    except Exception as e:
+        t.log(f"⚠ Inclusão automática de consultores não rodou ({e}); seguindo com a lista atual.")
+        return []
+
+
 @rota("POST", "/api/conferencia/executar")
 def executar(req):
     from config_conferencia import CAMINHO_DESTINO_PADRAO
@@ -462,9 +483,12 @@ def executar(req):
         try:
             caminho_cu = _csv_da_api(t, ini, fim) if pela_api else clickup_path
             print("=== ETAPA 1: dados do Sankhya ===")
+            # 01/12/2026 (Fragoso, caso João Pedro Teixeira): responsável novo do ClickUp entra
+            # sozinho na conferência (filtro, relatório, WhatsApp) e é buscado no OM.
+            identidades = _consultores_do_periodo(t, caminho_cu)
             if origem_sankhya == "om":
                 import app_om
-                sankhya_df, _ = app_om.buscar_os(ini, fim, t.log)
+                sankhya_df, _ = app_om.buscar_os(ini, fim, t.log, identidades=identidades)
                 if usar_tag_id:
                     sankhya_df = _tag_id_do_experience(t, sankhya_df, ini, fim, caminho_cu)
                 sankhya_df = _travadas_do_experience(t, sankhya_df, ini, fim, caminho_cu)

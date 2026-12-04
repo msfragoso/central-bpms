@@ -33,7 +33,13 @@ def executantes():
 # na lista acima e não é conhecido aqui, então entra pelo nome de usuário (NOMEUSU, padrão
 # NOME.SOBRENOME). Dá para trocar em config.json, chave "om_executantes_nomes" (padrões LIKE).
 EXECUTANTES_NOMES_PADRAO = ["MARCELO%FRAGOSO%"]
-_SUBCONSULTA_NOMES_OK = True  # vira False se o OM recusar a subconsulta (aí segue só com os CODUSU)
+# 01/12/2026 (Fragoso, caso João Pedro Teixeira): além da lista fixa, a conferência passa os
+# responsáveis do ClickUp do período (conferencia_os/consultores_auto.py). Cada um é buscado
+# pelo e-mail Sankhya (TSIUSU.EMAIL) e pelo usuário provável (parte antes do @ / NOME.SOBRENOME).
+# Nível 0 = nomes + e-mails; 1 = só nomes (se o OM recusar o campo EMAIL); 2 = só a lista de CODUSU.
+_NIVEL_FILTRO = 0
+_IDENTIDADES = []          # [(nome ClickUp, e-mail, [NOMEUSU])] da conferência em andamento
+_SUBCONSULTA_NOMES_OK = True  # compatibilidade: False quando o OM recusou a busca por nome
 
 
 def executantes_nomes():
@@ -44,12 +50,24 @@ def executantes_nomes():
     return [p for p in (re.sub(r"[^A-Z0-9.%_]", "", str(x).upper()) for x in lista) if p.strip("%")]
 
 
+def _limpo(txt, extra=""):
+    return re.sub(r"[^A-Z0-9._" + extra + "]", "", str(txt).upper())
+
+
 def _filtro_executantes(codusus):
     filtro = f"this.CODUSU IN ({','.join(map(str, codusus))})"
-    nomes = executantes_nomes() if _SUBCONSULTA_NOMES_OK else []
-    if nomes:
-        likes = " OR ".join(f"UPPER(U.NOMEUSU) LIKE '{n}'" for n in nomes)
-        filtro = f"({filtro} OR this.CODUSU IN (SELECT U.CODUSU FROM TSIUSU U WHERE {likes}))"
+    if _NIVEL_FILTRO >= 2:
+        return filtro
+    conds = [f"UPPER(U.NOMEUSU) LIKE '{n}'" for n in executantes_nomes()]
+    usuarios = sorted({_limpo(u) for _, _, us in _IDENTIDADES for u in us if _limpo(u)})
+    if usuarios:
+        conds.append("UPPER(U.NOMEUSU) IN (" + ",".join(f"'{u}'" for u in usuarios) + ")")
+    if _NIVEL_FILTRO == 0:
+        emails = sorted({_limpo(e, "@-") for _, e, _ in _IDENTIDADES if e and _limpo(e, "@-")})
+        if emails:
+            conds.append("UPPER(U.EMAIL) IN (" + ",".join(f"'{e}'" for e in emails) + ")")
+    if conds:
+        filtro = f"({filtro} OR this.CODUSU IN (SELECT U.CODUSU FROM TSIUSU U WHERE {' OR '.join(conds)}))"
     return filtro
 
 
@@ -71,27 +89,50 @@ def _minutos(valor):
     return f"{m // 60:02d}:{m % 60:02d}"
 
 
-def buscar_os(data_ini, data_fim, log=print):
-    """Devolve (DataFrame no formato da conferência, total de OS lidas)."""
+def buscar_os(data_ini, data_fim, log=print, identidades=None):
+    """Devolve (DataFrame no formato da conferência, total de OS lidas).
+    identidades: responsáveis do ClickUp do período, ver consultores_auto.identidades_om."""
+    global _NIVEL_FILTRO, _IDENTIDADES, _SUBCONSULTA_NOMES_OK
     codusus = executantes()
+    _IDENTIDADES = list(identidades or [])
+    _NIVEL_FILTRO = 0
     log(f"Consultando OS no Sankhya-OM de {data_ini:%d/%m/%Y} a {data_fim:%d/%m/%Y} "
-        f"({len(codusus)} executante(s))...")
+        f"({len(codusus)} executante(s) fixos + {len(_IDENTIDADES)} responsável(is) do ClickUp)...")
     # 26/10/2026 (caso Jean, OS 7184247 de 15/10 sumida da conferência de 01 a 20/10): o OM
     # devolve no máximo 150 linhas por consulta e informa total=150, sem avisar que cortou.
     # Consulta em blocos de até 7 dias; bloco que bater no teto é dividido de novo (até 1 dia).
-    global _SUBCONSULTA_NOMES_OK
-    _SUBCONSULTA_NOMES_OK = True
-    linhas, i = _buscar_em_blocos(codusus, data_ini, data_fim, log), {c: n for n, c in enumerate(CAMPOS)}
+    try:
+        linhas, i = _buscar_em_blocos(codusus, data_ini, data_fim, log), {c: n for n, c in enumerate(CAMPOS)}
+    finally:
+        _SUBCONSULTA_NOMES_OK = _NIVEL_FILTRO < 2
     total = len(linhas)
-    if executantes_nomes():
-        if not _SUBCONSULTA_NOMES_OK:
-            log("⚠ O OM não aceitou a busca do Marcelo pelo nome: as OS dele ficaram de fora desta consulta.")
-        else:
-            achados = sorted({str(l[i["Executante.NOMEUSU"]]) for l in linhas
-                              if "MARCELO" in str(l[i["Executante.NOMEUSU"]]).upper()})
-            n = sum(1 for l in linhas if "MARCELO" in str(l[i["Executante.NOMEUSU"]]).upper())
-            log(f"  Marcelo: {n} OS no período" + (f" ({', '.join(achados)})." if achados else "."))
+    if _NIVEL_FILTRO == 1:
+        log("⚠ O OM não aceitou a busca pelo e-mail: consultores novos foram buscados só pelo usuário (NOME.SOBRENOME).")
+    elif _NIVEL_FILTRO >= 2 and (executantes_nomes() or _IDENTIDADES):
+        log("⚠ O OM não aceitou a busca por nome/e-mail: só entraram as OS da lista fixa de executantes.")
+    if executantes_nomes() and _NIVEL_FILTRO < 2:
+        n = sum(1 for l in linhas if "MARCELO" in str(l[i["Executante.NOMEUSU"]]).upper())
+        log(f"  Marcelo: {n} OS no período.")
+    _log_por_responsavel(linhas, i, log)
     return _montar_df(linhas, i, total, log)
+
+
+def _log_por_responsavel(linhas, i, log):
+    """Quantas OS vieram de cada responsável do ClickUp que a lista fixa não cobre (só log)."""
+    if not _IDENTIDADES:
+        return
+    from collections import Counter
+    usuarios = Counter(str(l[i["Executante.NOMEUSU"]]).upper() for l in linhas)
+    sem_os = []
+    for nome, email, us in _IDENTIDADES:
+        n = sum(usuarios.get(u, 0) for u in us)
+        if n:
+            log(f"  {nome}: {n} OS no OM ({', '.join(u for u in us if usuarios.get(u))}).")
+        else:
+            sem_os.append(nome)
+    if sem_os:
+        log("  Sem OS no OM pelo usuário provável (pode ter vindo pelo e-mail ou pela lista fixa, "
+            "ou não apontou no período): " + ", ".join(sem_os) + ".")
 
 
 TETO_OM = 150
@@ -113,15 +154,16 @@ def _consultar_bloco(codusus, data_ini, data_fim, campos=None):
     }
     extra = {"application": "ConsultaOS", "resourceID": "br.com.sankhya.os.con.consultaOs",
              "allowConcurrentCalls": "true"}
-    global _SUBCONSULTA_NOMES_OK
+    global _NIVEL_FILTRO
     try:
         resp = OM.chamar("DatasetSP.loadRecords", corpo, extra)
     except Exception as e:
-        if not (_SUBCONSULTA_NOMES_OK and executantes_nomes()):
+        tem_extra = bool(executantes_nomes() or _IDENTIDADES)
+        if _NIVEL_FILTRO >= 2 or not tem_extra:
             raise
-        # OM recusou a busca pelo nome (Marcelo): avisa e segue com a lista de CODUSU, como antes.
-        _SUBCONSULTA_NOMES_OK = False
-        print(f"⚠ OM recusou a busca de executante pelo nome ({e}); seguindo só com a lista de CODUSU.")
+        # OM recusou a subconsulta: tenta sem o e-mail; depois só com a lista de CODUSU, como antes.
+        _NIVEL_FILTRO += 1
+        print(f"⚠ OM recusou a busca de executante (nível {_NIVEL_FILTRO - 1}: {e}); tentando de novo mais simples.")
         return _consultar_bloco(codusus, data_ini, data_fim, campos)
     corpo_resp = resp.get("responseBody") or {}
     return corpo_resp.get("result") or []

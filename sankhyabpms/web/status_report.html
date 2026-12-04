@@ -31,7 +31,7 @@
   <div class="cabecalho">
     <div>
       <h1 data-texto="status_report.titulo">Relatório de Status Report</h1>
-      <p data-texto="status_report.subtitulo">Horas de um parceiro no período, por frente de trabalho (ou etapa) e por consultor</p>
+      <p data-texto="status_report.subtitulo">Horas de um parceiro no período, por frente de trabalho (ou etapa) e por consultor, no padrão do relatório da Vó Ermínia</p>
     </div>
     <span class="ultimo-uso" data-ultimo-uso="status_report"></span>
   </div>
@@ -81,14 +81,14 @@
     </div>
     <div class="tabela-caixa">
       <table class="sr-tab sr-lanc">
-        <thead><tr><th style="width:44px">Usar</th><th style="width:108px">Data</th><th style="width:72px">OS</th><th style="width:150px">Consultor</th><th style="width:190px" id="th-frente">Frente</th><th style="width:140px">Tipo</th><th style="width:62px">Horas</th><th style="width:118px">Horário</th><th>Atividade</th></tr></thead>
+        <thead><tr><th style="width:44px">Usar</th><th style="width:108px">Data</th><th style="width:72px">OS</th><th style="width:150px">Consultor</th><th style="width:190px" id="th-frente">Frente</th><th style="width:170px">Etapa do projeto</th><th style="width:48px" title="Separado no resumo mês a mês">WMS</th><th style="width:140px">Tipo</th><th style="width:62px">Horas</th><th style="width:118px">Horário</th><th>Atividade</th></tr></thead>
         <tbody id="corpo"></tbody>
       </table>
     </div>
-    <datalist id="lista-frentes"></datalist>
+    <datalist id="lista-frentes"></datalist><datalist id="lista-etapas"></datalist>
 
     <div class="acoes" style="margin-top:14px">
-      <button class="btn" id="btn-gerar" type="button">Gerar relatório (PDF + Excel)</button>
+      <button class="btn" id="btn-gerar" type="button">Gerar relatório (PDF + Excel + HTML)</button>
     </div>
     <pre class="log" id="log2" style="margin-top:12px"></pre>
     <div class="status" id="status2"><span class="girando"></span><span id="status-texto2">Pronto.</span></div>
@@ -102,7 +102,7 @@
   BPMS.montarTopo("status_report");
   const el1 = { log: $("#log"), status: $("#status"), statusTexto: $("#status-texto") };
   const el2 = { log: $("#log2"), status: $("#status2"), statusTexto: $("#status-texto2"), arquivos: $("#arquivos") };
-  const TIPOS = { OS: "Horas em OS", BONIF_OS: "Bonificado em OS", PLANILHA: "Bonificado em planilha" };
+  const TIPOS = { OS: "Horas em OS", BONIF_OS: "Bonificado em OS", PLANILHA: "Bonificado em planilha", PREVISTO: "Previsto (sem OS)" };
   const num = (v) => Number(v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
   let pastas = [], dados = null;
 
@@ -119,10 +119,11 @@
   function totais() {
     const usados = dados.linhas.filter((l) => l.incluir);
     const soma = (f) => usados.filter(f).reduce((s, l) => s + Number(l.horas || 0), 0);
-    $("#totais").innerHTML = `<span><b>${num(soma(() => true))} h</b> no relatório</span>
+    $("#totais").innerHTML = `<span><b>${num(soma((l) => l.tipo !== "PREVISTO"))} h</b> realizadas no relatório</span>
       <span><b>${usados.filter((l) => l.os).length}</b> OS · ${num(soma((l) => l.tipo === "OS"))} h em OS</span>
       ${soma((l) => l.tipo === "BONIF_OS") ? `<span>${num(soma((l) => l.tipo === "BONIF_OS"))} h bonificadas em OS</span>` : ""}
       ${soma((l) => l.tipo === "PLANILHA") ? `<span>${num(soma((l) => l.tipo === "PLANILHA"))} h bonificadas em planilha</span>` : ""}
+      ${soma((l) => l.tipo === "PREVISTO") ? `<span>${num(soma((l) => l.tipo === "PREVISTO"))} h previstas (sem OS)</span>` : ""}
       <span>${dados.linhas.length - usados.length} fora</span>`;
     const fr = {};
     usados.forEach((l) => { fr[l.frente] = fr[l.frente] || { n: 0, h: 0 }; fr[l.frente].n++; fr[l.frente].h += Number(l.horas || 0); });
@@ -130,6 +131,7 @@
     $("#corpo-frentes").innerHTML = ordem.map((f) => `<tr><td><input type="text" data-frente="${esc(f)}" value="${esc(f)}"></td><td class="centro">${fr[f].n}</td><td class="centro">${num(fr[f].h)}</td></tr>`).join("")
       || `<tr><td colspan="3" class="vazio-tabela">Nenhum lançamento marcado.</td></tr>`;
     $("#lista-frentes").innerHTML = [...new Set(dados.linhas.map((l) => l.frente))].map((f) => `<option value="${esc(f)}">`).join("");
+    $("#lista-etapas").innerHTML = [...new Set(dados.linhas.map((l) => l.etapa).filter(Boolean))].map((f) => `<option value="${esc(f)}">`).join("");
   }
 
   function desenhar() {
@@ -138,9 +140,11 @@
       <tr class="${l.incluir ? "" : "fora"}" data-i="${i}">
         <td class="centro"><input type="checkbox" data-c="incluir" ${l.incluir ? "checked" : ""}></td>
         <td><input type="text" data-c="data" value="${esc(l.data)}"></td>
-        <td>${esc(l.os || "—")}</td>
+        <td>${esc(l.os || "—")}${l.aceite_status ? `<span class="tarefa" title="Aceite no Experience${l.aprovador ? " · aprovador: " + esc(l.aprovador) : ""}">${l.aceite ? "Aceite " + esc(l.aceite) + " · " : ""}${esc(l.aceite_status)}</span>` : ""}</td>
         <td><input type="text" data-c="consultor" value="${esc(l.consultor)}"></td>
         <td><input type="text" data-c="frente" list="lista-frentes" value="${esc(l.frente)}">${l.tarefa ? `<span class="tarefa" title="Tarefa no ClickUp">${esc(l.tarefa)}</span>` : ""}</td>
+        <td><input type="text" data-c="etapa" list="lista-etapas" value="${esc(l.etapa || "")}"></td>
+        <td class="centro"><input type="checkbox" data-c="wms" ${l.wms ? "checked" : ""}></td>
         <td><select data-c="tipo">${Object.entries(TIPOS).map(([k, v]) => `<option value="${k}" ${k === l.tipo ? "selected" : ""}>${v}</option>`).join("")}</select></td>
         <td><input type="text" data-c="horas" value="${esc(String(l.horas).replace(".", ","))}"></td>
         <td><input type="text" data-c="horario" value="${esc(l.horario || "")}"></td>
@@ -177,9 +181,10 @@
     const tr = e.target.closest("tr[data-i]"); if (!tr) return;
     const l = dados.linhas[+tr.dataset.i], c = e.target.dataset.c;
     if (c === "incluir") { l.incluir = e.target.checked; tr.classList.toggle("fora", !l.incluir); }
+    else if (c === "wms") l.wms = e.target.checked;
     else if (c === "horas") l.horas = Number(String(e.target.value).replace(",", ".")) || 0;
     else l[c] = e.target.value;
-    if (c === "consultor" && l.login) dados.linhas.forEach((o) => { if (o.login === l.login) o.consultor = l.consultor; });
+    if (c === "consultor" && l.login && !l.bpms) dados.linhas.forEach((o) => { if (o.login === l.login) o.consultor = l.consultor; });
     if (["incluir", "horas", "frente", "consultor"].includes(c)) { c === "consultor" ? desenhar() : totais(); }
   });
   $("#corpo-frentes").addEventListener("change", (e) => {

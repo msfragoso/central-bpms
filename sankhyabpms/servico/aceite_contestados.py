@@ -17,7 +17,7 @@ from datetime import date, datetime, timedelta
 
 import requests
 
-from nucleo import GERENTE, Ocupado, gravar_json_dados, ler_json_dados, rota
+from nucleo import GERENTE, ErroUsuario, Ocupado, gravar_json_dados, ler_json_dados, rota
 
 # 11/11/2026 (Fragoso): só aceites do mês atual. O cliente tem 3 dias úteis contando o sábado (seg a sáb)
 # para contestar/recusar depois do envio; por isso entram também os enviados nos 3 dias úteis antes do dia 1
@@ -177,7 +177,8 @@ def iniciar(origem="manual", janela=None):
                 email = f"E-mail enviado com {len(novos)} contestação(ões) nova(s)."
                 t.log(email)
         res = {"quando": datetime.now().strftime("%d/%m/%Y %H:%M"), "origem": origem, "contestados": achados, "email": email,
-               "avisados": sorted(avisados), "ultima_janela": janela or guardado.get("ultima_janela")}
+               "avisados": sorted(avisados), "ultima_janela": janela or guardado.get("ultima_janela"),
+               "cientes": (ler_json_dados(ARQ, {}) or {}).get("cientes") or {}}   # 02/12/2026: preserva o "Ciente"
         gravar_json_dados(ARQ, res)
         return {"mensagem": f"{len(achados)} aceite(s) contestado(s). {email} Nada foi alterado no Experience.", "resultado": res}
 
@@ -192,7 +193,31 @@ def rota_verificar(req):
 @rota("GET", "/api/aceite/contestados")
 def rota_ultima(req):
     r = ler_json_dados(ARQ, None) or {}
-    return 200, {"resultado": {k: r.get(k) for k in ("quando", "contestados", "email")} if r else None}
+    return 200, {"resultado": {k: r.get(k) for k in ("quando", "contestados", "email", "cientes")} if r else None}
+
+
+_trava_ciente = threading.Lock()
+
+
+@rota("POST", "/api/aceite/contestados/ciente")
+def rota_ciente(req):
+    """
+    02/12/2026 (Fragoso): botão "Ciente" por aceite contestado/recusado. Só marca na Central (dados\aceites_contestados.json),
+    nada muda no Experience. O aceite marcado sai da lista principal (fica em "mostrar cientes", com desfazer).
+    """
+    aceite = str(req.corpo.get("aceite") or "").strip()
+    if not aceite:
+        raise ErroUsuario("Aceite não informado.")
+    with _trava_ciente:
+        r = ler_json_dados(ARQ, {}) or {}
+        cientes = r.get("cientes") or {}
+        if req.corpo.get("desfazer"):
+            cientes.pop(aceite, None)
+        else:
+            cientes[aceite] = datetime.now().strftime("%d/%m/%Y %H:%M")
+        r["cientes"] = cientes
+        gravar_json_dados(ARQ, r)
+    return 200, {"cientes": cientes}
 
 
 def _laco():

@@ -148,7 +148,9 @@ def revisar(texto, g=None):
                     trocas.append((ini, fim, trecho.upper() if len(trecho) <= 3 else trecho.capitalize(), "Nome ou sigla"))
                 conferir.append({"trecho": trecho, "opcoes": opcoes, "motivo": "Palavra desconhecida"})
         elif regra.startswith(REGRAS_SEGURAS) and opcoes:
-            if trecho.split()[0].lower() in ("da", "de", "ai", "a", "e", "o", "se", "nos") and opcoes[0].split()[0].lower() != trecho.split()[0].lower():
+            # 02/12/2026: trecho só de espaço (ex.: espaço duplo) ou sugestão vazia davam IndexError e derrubavam a revisão.
+            p_trecho, p_opcao = trecho.split()[:1], opcoes[0].split()[:1]
+            if p_trecho and p_trecho[0].lower() in ("da", "de", "ai", "a", "e", "o", "se", "nos") and (p_opcao[:1] or [""])[0].lower() != p_trecho[0].lower():
                 conferir.append({"trecho": trecho, "opcoes": opcoes, "motivo": "Possível acento"})  # da/dá, ai/aí: depende do sentido
             else:
                 trocas.append((ini, fim, opcoes[0], motivo or "Correção"))
@@ -173,7 +175,12 @@ def revisar_varios(textos, log=print):
     with ThreadPoolExecutor(max_workers=4) as ex:
         futuros = {k: ex.submit(revisar, t, g) for k, t in textos.items() if (t or "").strip()}
         for k, f in futuros.items():
-            r = f.result()
+            try:
+                r = f.result()
+            except Exception as e:  # 02/12/2026: um texto com problema não derruba a revisão dos outros
+                log(f"  Aviso: não consegui revisar um texto ({k}): {type(e).__name__}: {e}")
+                feitos += 1
+                continue
             feitos += 1
             if feitos % 10 == 0:
                 log(f"  textos revisados: {feitos}/{len(futuros)}")

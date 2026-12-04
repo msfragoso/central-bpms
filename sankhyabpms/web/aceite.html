@@ -11,6 +11,12 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#0a7a52">
 <script src="assets/login.js"></script>
+<style>
+  /* 02/12/2026: com o texto aberto, o resumo some (parecia texto repetido) */
+  details > summary .fechar-sol { display: none; color: var(--suave); }
+  details[open] > summary .previa-sol { display: none; }
+  details[open] > summary .fechar-sol { display: inline; }
+</style>
 </head>
 <body>
 <main class="pagina">
@@ -59,8 +65,8 @@
     <p class="ajuda" style="margin:0 0 8px">Aceites que o cliente recusou ou contestou no Experience, nos projetos ativos, criados no mês atual, com quem recusou e o motivo.
       A Central verifica sozinha de segunda a sábado, às 08h, 13h e 17h, e avisa por e-mail as contestações novas. Só leitura.</p>
     <div class="tabela-caixa"><table>
-      <thead><tr><th>Cliente</th><th>FAP</th><th>Aceite</th><th>OS envolvidas</th><th>Quem recusou</th><th>Motivo</th></tr></thead>
-      <tbody id="contestados"><tr><td colspan="6">Ainda não verificado.</td></tr></tbody>
+      <thead><tr><th>Cliente</th><th>FAP</th><th>Aceite</th><th>OS envolvidas</th><th>Quem recusou</th><th>Motivo</th><th></th></tr></thead>
+      <tbody id="contestados"><tr><td colspan="7">Ainda não verificado.</td></tr></tbody>
     </table></div>
     <div class="acoes"><button class="btn secundario" id="btn-contestados" type="button">Verificar agora</button></div>
   </section>
@@ -81,17 +87,39 @@
   [$("#de"), $("#ate")].forEach(mascaraData);
 
   // 11/11/2026: aceites contestados pelo cliente (só leitura)
+  // 02/12/2026 (Fragoso): botão "Ciente" por aceite; o marcado sai da lista (fica em "mostrar cientes", com desfazer).
+  let ultimoContestados = null, verCientes = false;
   function desenharContestados(r) {
     if (!r) return;
+    ultimoContestados = r;
     $("#contestados-quando").textContent = r.quando ? `· verificado em ${r.quando}${r.email ? " · " + r.email : ""}` : "";
-    const c = r.contestados || [];
-    $("#contestados").innerHTML = c.length ? c.map((x) => `<tr><td>${esc(x.cliente || "")}<div class="ajuda">GP ${esc(x.gp || "")}</div></td><td>${esc(x.fap)}</td>
+    const cientes = r.cientes || {};
+    const todos = r.contestados || [];
+    const nCientes = todos.filter((x) => cientes[x.aceite]).length;
+    const c = todos.filter((x) => verCientes || !cientes[x.aceite]);
+    $("#contestados").innerHTML = (c.length ? c.map((x) => { const ci = cientes[x.aceite]; return `<tr${ci ? ' style="opacity:.55"' : ""}><td>${esc(x.cliente || "")}<div class="ajuda">GP ${esc(x.gp || "")}</div></td><td>${esc(x.fap)}</td>
       <td><b>${esc(x.aceite)}</b><div class="ajuda">${esc(x.situacao || "")} · ${esc(x.criado || "")}</div></td>
       <td>${(x.os || []).map((o) => `${esc(o.os)} · ${esc(o.data || "")} · ${esc(o.consultor || "")} · ${esc(o.horas || "")}h${o.contestada ? " <b>(contestada)</b>" : ""}`).join("<br>")}</td>
       <td>${(x.recusou || []).map((q) => esc(q.pessoa || "")).join("<br>") || "—"}</td>
-      <td style="white-space:pre-line;max-width:420px">${esc(x.motivo || "—")}</td></tr>`).join("")
-      : `<tr><td colspan="6">Nenhum aceite recusado ou contestado. ✓</td></tr>`;
+      <td style="white-space:pre-line;max-width:420px">${esc(x.motivo || "—")}</td>
+      <td class="centro">${ci ? `<div class="ajuda">Ciente em ${esc(ci)}</div><a href="#" data-ciente="${esc(x.aceite)}" data-desfazer="1" style="font-size:11px">desfazer</a>`
+        : `<button class="btn secundario pequeno" type="button" data-ciente="${esc(x.aceite)}">Ciente</button>`}</td></tr>`; }).join("")
+      : `<tr><td colspan="7">${todos.length ? "Todos os aceites recusados ou contestados já estão marcados como ciente. ✓" : "Nenhum aceite recusado ou contestado. ✓"}</td></tr>`)
+      + (nCientes ? `<tr><td colspan="7" class="ajuda"><a href="#" id="ver-cientes">${verCientes ? "esconder" : "mostrar"} ${nCientes} ciente(s)</a></td></tr>` : "");
   }
+  $("#contestados").addEventListener("click", async (e) => {
+    const vc = e.target.closest("#ver-cientes");
+    if (vc) { e.preventDefault(); verCientes = !verCientes; return desenharContestados(ultimoContestados); }
+    const b = e.target.closest("[data-ciente]");
+    if (!b) return;
+    e.preventDefault();
+    try {
+      const r = await post("/api/aceite/contestados/ciente", { aceite: b.dataset.ciente, desfazer: !!b.dataset.desfazer });
+      ultimoContestados.cientes = r.cientes;
+      desenharContestados(ultimoContestados);
+      toast(b.dataset.desfazer ? `Aceite ${b.dataset.ciente} voltou para a lista.` : `Aceite ${b.dataset.ciente} marcado como ciente. Nada mudou no Experience.`, "ok");
+    } catch (err) { toast(err.message, "erro"); }
+  });
   get("/api/aceite/contestados").then((r) => desenharContestados(r.resultado)).catch(() => {});
   $("#btn-contestados").onclick = () => {
     $("#btn-contestados").disabled = true;
@@ -102,7 +130,16 @@
   };
 
   // Um aceite por OS (09/10/2026): cada OS é uma linha, com as horas dela (sem somar a FAP).
-  let linhas = [], marcadas = new Set(), liberadas = {}, situacaoEnvio = {}, ocupado = false, revisoes = {}, aderencias = {}, semReferencia = {}, revisado = false;
+  let linhas = [], marcadas = new Set(), liberadas = {}, situacaoEnvio = {}, ocupado = false, revisoes = {}, aderencias = {}, semReferencia = {}, revisado = false, correcoes = {}, liberadasTexto = {};
+  // 01/12/2026 (Fragoso): Solução com "correção", erro, problema, defeito, bug etc. fica destacada, com sugestão de texto.
+  const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const marcarTermos = (texto, termos) => {
+    let h = esc(texto);
+    (termos || []).map((t) => esc(t)).sort((a, b) => b.length - a.length).forEach((t) => {
+      h = h.replace(new RegExp(reEsc(t), "gi"), (m) => `<mark style="background:#fde8e8;color:var(--perigo);font-weight:600">${m}</mark>`);
+    });
+    return h;
+  };
   const estadoOrdem = ordenavel($("#tabela"), desenhar);
   const minutos = (h) => { const m = /^(\d+):(\d+)/.exec(h || ""); return m ? +m[1] * 60 + +m[2] : -1; };
   const dataNum = (s) => { const d = BPMS.dataValida(s); return d ? d.getTime() : 0; };
@@ -133,9 +170,14 @@
         const pronta = o && (sitOS(r, o) === "PRONTA" || liberada);
         const verificar = pronta && !liberada && o.alertas && o.alertas.length;  // regras de 13/10/2026: só sinaliza
         const env = situacaoEnvio[k];
+        // 02/12/2026: cor/travaTexto precisam vir antes de "sit". Declaradas depois, davam erro (ReferenceError) em toda OS
+        // PRONTA, a tabela ficava em "Nenhuma FAP com OS no período" e a verificação dos textos não começava.
+        const cor = correcoes[k] && o && !env ? correcoes[k] : null;
+        const travaTexto = !!cor && !liberadasTexto[k];   // 01/12/2026: texto com correção/bug segura a OS até gravar ou liberar
         const motivosBloq = o ? (r.bloqueios_fap && r.bloqueios_fap.length ? r.bloqueios_fap : (o.bloqueios || [])) : r.bloqueios;
         const sit = env ? `<span class="etiqueta ${env === "ENVIADA" ? "enviada" : "falhou"}">${env}</span>`
           : liberada ? `<span class="etiqueta verificar" title="${esc(liberadas[k].join(" · "))}">LIBERADA</span>`
+          : pronta && travaTexto ? `<span class="etiqueta bloqueada" title="Texto com correção/bug: grave a sugestão ou libere o texto">TEXTO A AJUSTAR</span>`
           : verificar ? `<span class="etiqueta verificar" title="${esc(o.alertas.join(" · "))}">VERIFICAR</span>`
           : `<span class="etiqueta ${pronta ? "pronta" : "bloqueada"}">${pronta ? "PRONTA" : "BLOQUEADA"}</span>`;
         const porque = !pronta && !env && motivosBloq && motivosBloq.length
@@ -143,17 +185,17 @@
         const botaoLiberar = o && !pronta && !env && o.liberavel
           ? `<button class="btn secundario pequeno" style="margin-top:4px" type="button" data-liberar="${esc(k)}" title="Liberar esta OS para envio fora da regra">Liberar</button>` : "";
         const desfazer = liberada && !env ? `<div><a href="#" data-desliberar="${esc(k)}" style="font-size:11px">desfazer liberação</a></div>` : "";
-        return `<tr class="${verificar || liberada ? "verificar" : pronta ? "pronta" : "bloqueada"} clicavel" data-fap="${esc(r.fap)}">
-          <td class="centro">${pronta && !env ? `<input type="checkbox" data-marcar="${esc(k)}" ${marcadas.has(k) ? "checked" : ""} aria-label="Enviar OS ${esc(o.num)}">` : ""}</td>
+        return `<tr class="${verificar || liberada ? "verificar" : pronta ? "pronta" : "bloqueada"} clicavel" data-fap="${esc(r.fap)}"${cor ? ` style="box-shadow:inset 5px 0 0 var(--perigo)"` : ""}>
+          <td class="centro">${pronta && !env && !travaTexto ? `<input type="checkbox" data-marcar="${esc(k)}" ${marcadas.has(k) ? "checked" : ""} aria-label="Enviar OS ${esc(o.num)}">` : ""}</td>
           <td>${esc(r.fap)}</td><td>${esc(r.parceiro)}</td><td>${sit}${porque}${botaoLiberar}${desfazer}</td>
           <td>${o ? esc(o.num || "-") : "-"}</td><td>${o ? esc(o.data || "-") : "-"}</td><td>${o ? esc(o.executante || "-") : "-"}</td>
           <td>${o ? esc(o.realizado || "-") + (o.ok ? "" : " ⚠")
             + (o.inicio ? `<br><span style="font-size:11px;color:var(--suave);white-space:nowrap">${esc(o.inicio)}–${esc(o.fim)} · int. ${esc(o.intervalo || "00:00")}</span>` : "")
             + (o.alertas && o.alertas.length ? `<br><span style="font-size:11px;color:var(--aviso);font-weight:600">${o.alertas.map(esc).join("<br>")}</span>` : "")
             + (!env && o.inicio && (!o.ok || (o.alertas || []).some((a) => a.startsWith("horas realizadas quebradas"))) ? `<br><button class="btn secundario pequeno" style="margin-top:4px" type="button" data-horario="${esc(k)}">Corrigir horário</button>` : "") : "-"}</td>
-          <td style="min-width:220px;max-width:340px">${o && o.solucao ? (o.solucao.length > 120
-            ? `<details><summary style="cursor:pointer;font-size:12px">${esc(o.solucao.slice(0, 120))}…</summary><div style="white-space:pre-wrap;font-size:12px">${esc(o.solucao)}</div></details>`
-            : `<div style="white-space:pre-wrap;font-size:12px">${esc(o.solucao)}</div>`) : ""}${revisoes[k] && o && !env ? `<button class="btn secundario pequeno" style="margin-top:6px" data-revisar="${esc(k)}" type="button">Revisar: ${revisoes[k].ajustes.length + (revisoes[k].caixa_alta ? 1 : 0)} ajuste(s)${revisoes[k].conferir.length ? `, ${revisoes[k].conferir.length} a conferir` : ""}</button>` : ""}${aderencias[k] && o && !env ? `<button class="btn secundario pequeno" style="margin-top:6px;border-color:var(--aviso);color:var(--aviso)" data-aderencia="${esc(k)}" type="button">${aderencias[k].sugestao_ia_titulo ? "Título sugerido (IA)" : "Conferir aderência"}</button>` : ""}${semReferencia[k] && o && !env ? `<button class="btn secundario pequeno" style="margin-top:6px" data-semref="${esc(k)}" type="button" title="${esc(semReferencia[k].motivo)}">Sem referência</button>` : ""}</td>
+          <td style="min-width:220px;max-width:340px">${cor ? `<button class="btn secundario pequeno" style="margin-bottom:6px;border-color:var(--perigo);color:var(--perigo);font-weight:600" data-correcao="${esc(k)}" type="button" title="${esc((cor.termos || []).concat(cor.indicio_ia ? ["IA: " + cor.indicio_ia] : []).join(" · "))}">⚠ Correção/bug: ver sugestão</button>${travaTexto ? `<div><a href="#" data-libtexto="${esc(k)}" style="font-size:11px">enviar com este texto</a></div>` : `<div style="font-size:11px;color:var(--perigo)">texto liberado sem ajuste · <a href="#" data-deslibtexto="${esc(k)}">desfazer</a></div>`}` : ""}${o && o.solucao ? (o.solucao.length > 120
+            ? `<details${cor ? " open" : ""}><summary style="cursor:pointer;font-size:12px"><span class="previa-sol">${cor ? marcarTermos(o.solucao.slice(0, 120), cor.termos) : esc(o.solucao.slice(0, 120))}…</span><span class="fechar-sol">recolher texto</span></summary><div style="white-space:pre-wrap;font-size:12px">${cor ? marcarTermos(o.solucao, cor.termos) : esc(o.solucao)}</div></details>`
+            : `<div style="white-space:pre-wrap;font-size:12px">${cor ? marcarTermos(o.solucao, cor.termos) : esc(o.solucao)}</div>`) : ""}${revisoes[k] && o && !env ? `<button class="btn secundario pequeno" style="margin-top:6px" data-revisar="${esc(k)}" type="button">Revisar: ${revisoes[k].ajustes.length + (revisoes[k].caixa_alta ? 1 : 0)} ajuste(s)${revisoes[k].conferir.length ? `, ${revisoes[k].conferir.length} a conferir` : ""}</button>` : ""}${aderencias[k] && o && !env ? `<button class="btn secundario pequeno" style="margin-top:6px;border-color:var(--aviso);color:var(--aviso)" data-aderencia="${esc(k)}" type="button">${aderencias[k].sugestao_ia_titulo ? "Título sugerido (IA)" : "Conferir aderência"}</button>` : ""}${semReferencia[k] && o && !env ? `<button class="btn secundario pequeno" style="margin-top:6px" data-semref="${esc(k)}" type="button" title="${esc(semReferencia[k].motivo)}">Sem referência</button>` : ""}</td>
           <td>${esc(r.aprovadores.map((a) => a.email).join(", "))}</td></tr>`;
       }).join("");
     }
@@ -161,7 +203,8 @@
     const prontas = todos.filter((i) => sitOS(i.r, i.o) === "PRONTA").length;
     const verif = todos.filter((i) => sitOS(i.r, i.o) === "PRONTA" && i.o.alertas && i.o.alertas.length).length;
     const nLib = Object.keys(liberadas).length;
-    $("#contagem").textContent = linhas.length ? `${prontas} OS pronta(s)${verif ? ` (${verif} para verificar)` : ""} · ${todos.length - prontas} bloqueada(s)${nLib ? ` (${nLib} liberada(s))` : ""} · ${marcadas.size} marcada(s)` : "";
+    const nCor = todos.filter((i) => correcoes[i.k] && !situacaoEnvio[i.k]).length;
+    $("#contagem").textContent = linhas.length ? `${prontas} OS pronta(s)${verif ? ` (${verif} para verificar)` : ""} · ${todos.length - prontas} bloqueada(s)${nLib ? ` (${nLib} liberada(s))` : ""}${nCor ? ` · ⚠ ${nCor} com correção/bug no texto` : ""} · ${marcadas.size} marcada(s)` : "";
     $("#btn-enviar").disabled = ocupado || !marcadas.size || !revisado;
     $("#btn-revisar").disabled = ocupado || !todos.length;
   }
@@ -178,6 +221,12 @@
       cb.checked ? marcadas.add(cb.dataset.marcar) : marcadas.delete(cb.dataset.marcar);
       return desenhar();
     }
+    const lt = e.target.closest("[data-libtexto]");
+    if (lt) { e.preventDefault(); e.stopPropagation(); return liberarTexto(lt.dataset.libtexto); }
+    const dt = e.target.closest("[data-deslibtexto]");
+    if (dt) { e.preventDefault(); e.stopPropagation(); delete liberadasTexto[dt.dataset.deslibtexto]; marcadas.delete(dt.dataset.deslibtexto); return desenhar(); }
+    const cr = e.target.closest("[data-correcao]");
+    if (cr) { e.stopPropagation(); return abrirCorrecao(cr.dataset.correcao); }
     const rv = e.target.closest("[data-revisar]");
     if (rv) return abrirRevisao(rv.dataset.revisar);
     const ad = e.target.closest("[data-aderencia]");
@@ -341,14 +390,56 @@
       const res = await post("/api/aceite/solucao/gravar", { fap: r.fap, os: o.id, original: rv.original, texto, confirmar: true });
       o.solucao = res.solucao;
       delete revisoes[k];
+      if (res.correcao) correcoes[k] = res.correcao; else { delete correcoes[k]; delete liberadasTexto[k]; }
       toast(res.mensagem, res.clickup_ok ? "ok" : "erro");
+      desenhar();
+    } catch (err) { toast(err.message, "erro"); }
+  }
+
+  async function liberarTexto(k) {
+    const item = itens().find((i) => i.k === k), c = correcoes[k];
+    if (!item || !c) return;
+    const ok = await confirmar("Enviar com o texto atual",
+      `<p style="margin:0 0 8px">OS <b>${esc(item.o.num || "-")}</b> · ${esc(item.r.parceiro)}</p><div style="white-space:pre-wrap;font-size:13px;max-height:150px;overflow:auto;padding:8px;border:1px solid var(--borda);border-radius:6px">${marcarTermos(c.original, c.termos)}</div>`
+      + `<div class="aviso erro" style="margin-top:8px">O cliente vai ler este texto ao aprovar, e depois do aceite a Solução não pode mais ser alterada. A liberação fica registrada.</div>`,
+      { botao: "Liberar o texto", perigo: true });
+    if (!ok) return;
+    liberadasTexto[k] = true;
+    desenhar();
+  }
+
+  async function abrirCorrecao(k) {
+    const item = itens().find((i) => i.k === k), c = correcoes[k];
+    if (!item || !c) return;
+    const { r, o } = item;
+    const pr = modal({
+      titulo: `Correção/bug no texto · OS ${o.num} · ${r.parceiro}`,
+      html: `<div class="aviso erro" style="margin-bottom:8px">A Solução fala em ${c.termos && c.termos.length ? `<b>${c.termos.map(esc).join(", ")}</b>` : "algo que parece bug"}${c.indicio_ia ? `<br>IA apontou: “${esc(c.indicio_ia)}”` : ""}. O cliente lê este texto ao aprovar as horas.</div>
+        <label class="ajuda">Texto atual</label><div style="white-space:pre-wrap;font-size:13px;max-height:150px;overflow:auto;padding:8px;border:1px solid var(--borda);border-radius:6px">${marcarTermos(c.original, c.termos)}</div>
+        <label class="ajuda" for="cor-texto" style="display:block;margin-top:10px">Sugestão (${c.fonte === "IA" ? "IA (Gemini)" : "troca simples de palavras, a IA não respondeu: revise a concordância"}; pode editar antes de aprovar)</label>
+        <textarea id="cor-texto" rows="8" style="width:100%;font:inherit;font-size:13px">${esc(c.sugerido || c.original)}</textarea>
+        ${c.motivo ? `<p class="ajuda">${esc(c.motivo)}</p>` : ""}
+        ${c.restam && c.restam.length ? `<p class="ajuda" style="color:var(--perigo)">A sugestão ainda tem: ${c.restam.map(esc).join(", ")}</p>` : ""}
+        <div class="aviso" style="margin-top:10px">Confira se não sumiu nenhuma atividade feita. Aprovar grava este texto na OS no Experience e no X-Observações OS da tarefa no ClickUp. Nenhum aceite é gerado nem enviado.</div>`,
+      opcoes: [{ valor: false, rotulo: "Manter como está", estilo: "neutro" }, { valor: true, rotulo: "Aprovar e gravar", estilo: "primario" }],
+    });
+    const caixa = $("#cor-texto");
+    let texto = caixa.value;
+    caixa.addEventListener("input", () => { texto = caixa.value; });
+    if (!(await pr)) return;
+    try {
+      const res = await post("/api/aceite/solucao/gravar", { fap: r.fap, os: o.id, original: c.original, texto, confirmar: true });
+      o.solucao = res.solucao;
+      delete revisoes[k];   // a revisão era do texto antigo
+      if (res.correcao) correcoes[k] = res.correcao; else { delete correcoes[k]; delete liberadasTexto[k]; }
+      toast(res.mensagem + (res.correcao ? " O texto gravado ainda tem termos de correção/bug." : ""), res.clickup_ok && !res.correcao ? "ok" : "erro");
       desenhar();
     } catch (err) { toast(err.message, "erro"); }
   }
 
   function travar(sim) { ocupado = sim; $("#btn-conferir").disabled = sim; desenhar(); }
 
-  $("#btn-marcar").onclick = () => { itens().forEach(({ r, o, k }) => { if (o && sitOS(r, o) === "PRONTA" && !situacaoEnvio[k]) marcadas.add(k); }); desenhar(); };
+  $("#btn-marcar").onclick = () => { itens().forEach(({ r, o, k }) => { if (o && sitOS(r, o) === "PRONTA" && !situacaoEnvio[k] && !(correcoes[k] && !liberadasTexto[k])) marcadas.add(k); }); desenhar(); };
   $("#btn-desmarcar").onclick = () => { marcadas.clear(); desenhar(); };
 
   // 10/11/2026 (Fragoso): a verificação dos textos acontece sempre antes do envio; roda sozinha depois de Conferir.
@@ -356,7 +447,7 @@
   const aoConferir = (t) => {
     travar(false);
     if (t && t.resultado) {
-      linhas = t.resultado.linhas; marcadas.clear(); liberadas = {}; situacaoEnvio = {}; revisoes = {}; aderencias = {}; semReferencia = {}; revisado = false; desenhar();
+      linhas = t.resultado.linhas; marcadas.clear(); liberadas = {}; situacaoEnvio = {}; revisoes = {}; aderencias = {}; semReferencia = {}; correcoes = {}; liberadasTexto = {}; revisado = false; desenhar();
       // 16/11/2026: verifica os textos de todas as OS, inclusive as bloqueadas (antes só rodava se houvesse pronta).
       if (itens().some((i) => i.o)) iniciarRevisao();
     }
@@ -367,7 +458,9 @@
     BPMS.iniciar("/api/aceite/conferir", { de: $("#de").value, ate: $("#ate").value, faps: $("#faps").value }, el, aoConferir);
   };
 
-  const aoRevisar = (t) => { travar(false); if (t && t.resultado) { revisoes = t.resultado.revisoes; aderencias = t.resultado.aderencias || {}; semReferencia = t.resultado.sem_referencia || {}; revisado = true; desenhar(); } };
+  const aoRevisar = (t) => { travar(false); if (t && t.resultado) { revisoes = t.resultado.revisoes; aderencias = t.resultado.aderencias || {}; semReferencia = t.resultado.sem_referencia || {}; correcoes = t.resultado.correcoes || {}; revisado = true; desenhar();
+    const n = Object.keys(correcoes).length;
+    if (n) toast(`⚠ ${n} OS com correção/bug no texto: destacadas em vermelho, com sugestão de texto.`, "erro"); } };
   $("#btn-revisar").onclick = iniciarRevisao;
 
   const aoEnviar = (t) => {
@@ -378,12 +471,12 @@
     const sel = itens().filter((i) => i.o && marcadas.has(i.k));
     if (!sel.length) return toast("Nenhuma OS marcada.");
     const ok = await confirmar("Confirmar envio",
-      `Gerar e enviar <b>${sel.length} aceite(s)</b>, um por OS?<ul>${sel.map(({ r, o, k }) => `<li>FAP ${esc(r.fap)} - ${esc(r.parceiro)}: OS ${esc(o.num)} · ${esc(o.data)} · ${esc(o.realizado)} h${liberadas[k] ? ` <b style="color:var(--perigo)">LIBERADA FORA DA REGRA: ${esc(liberadas[k].join("; "))}</b>` : ""}${o.alertas && o.alertas.length ? ` <b style="color:var(--aviso)">VERIFICAR: ${esc(o.alertas.join("; "))}</b>` : ""}${revisoes[`${r.fap}|${o.id}`] ? ` <b style="color:var(--aviso)">TEXTO A REVISAR</b>` : ""}${aderencias[`${r.fap}|${o.id}`] ? ` <b style="color:var(--aviso)">CONFERIR ADERÊNCIA</b>` : ""}</li>`).join("")}</ul>`
+      `Gerar e enviar <b>${sel.length} aceite(s)</b>, um por OS?<ul>${sel.map(({ r, o, k }) => `<li>FAP ${esc(r.fap)} - ${esc(r.parceiro)}: OS ${esc(o.num)} · ${esc(o.data)} · ${esc(o.realizado)} h${liberadas[k] ? ` <b style="color:var(--perigo)">LIBERADA FORA DA REGRA: ${esc(liberadas[k].join("; "))}</b>` : ""}${o.alertas && o.alertas.length ? ` <b style="color:var(--aviso)">VERIFICAR: ${esc(o.alertas.join("; "))}</b>` : ""}${revisoes[`${r.fap}|${o.id}`] ? ` <b style="color:var(--aviso)">TEXTO A REVISAR</b>` : ""}${aderencias[`${r.fap}|${o.id}`] ? ` <b style="color:var(--aviso)">CONFERIR ADERÊNCIA</b>` : ""}${correcoes[k] ? ` <b style="color:var(--perigo)">⚠ TEXTO LIBERADO COM CORREÇÃO/BUG: ${esc((correcoes[k].termos || []).join(", ") || "indício apontado pela IA")}</b>` : ""}</li>`).join("")}</ul>`
       + `<div class="aviso erro">O e-mail sai direto do Experience para os aprovadores e não tem como desfazer.</div>`,
       { botao: "Enviar aceites", perigo: true });
     if (!ok) return;
     travar(true);
-    BPMS.iniciar("/api/aceite/enviar", { itens: sel.map(({ r, o, k }) => ({ fap: r.fap, os: o.id, liberar: liberadas[k] || [] })), confirmar: true }, el, aoEnviar);
+    BPMS.iniciar("/api/aceite/enviar", { itens: sel.map(({ r, o, k }) => ({ fap: r.fap, os: o.id, liberar: liberadas[k] || [], liberar_texto: !!liberadasTexto[k] })), confirmar: true }, el, aoEnviar);
   };
 
   (async () => {

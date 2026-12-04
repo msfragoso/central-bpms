@@ -164,7 +164,15 @@ def _data_ms(ms):
     return datetime.fromtimestamp(int(ms) / 1000, FUSO)
 
 
+# 01/12/2026: e-mail de cada responsável lido na última geração do CSV (nome -> e-mail), para a
+# conferência achar o usuário do OM de consultor novo (conferencia_os/consultores_auto.py).
+EMAILS_RESPONSAVEIS = {}
+
+
 def _linha(t, nomes_pais):
+    for a in t.get("assignees", []):
+        if a.get("username") and a.get("email"):
+            EMAILS_RESPONSAVEIS[a["username"]] = a["email"]
     d = {
         "Task Type": "Task",
         "Task ID": t.get("id"),

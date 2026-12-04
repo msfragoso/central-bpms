@@ -11,7 +11,7 @@ from datetime import date, datetime, timedelta
 
 from nucleo import GERENTE, PASTA_DADOS, PASTAS, ErroUsuario, exigir_confirmacao, marcar_uso, periodo_br, rota
 
-ESTADO = {"token": None, "resultados": {}, "revisado": False, "sem_referencia": {}, "aderencias": {}}
+ESTADO = {"token": None, "resultados": {}, "revisado": False, "sem_referencia": {}, "aderencias": {}, "correcoes": {}}
 
 
 def _core():
@@ -122,6 +122,16 @@ def _conferir_horarios(token, resultados, log):
         except Exception as e:  # informativo: nunca derruba a conferência
             log(f"  Aviso: não consegui ler os horários da OS {o.get('numos_sankhya')} ({e}).")
             tarefas = []
+        # 02/12/2026: o Experience às vezes devolve a mesma Sub-OS repetida (bug conhecido de /orders/{id}/tasks,
+        # ver experience_api/orders.py). Repetidas iguais entram uma vez só: antes a Solução aparecia duplicada na
+        # tela e o intervalo podia ser somado duas vezes.
+        unicas, vistas = [], set()
+        for x in tarefas:
+            chave = (x.get("hour_to_start"), x.get("hour_to_finish"), x.get("hour_to_lunch"), x.get("additional_information"))
+            if chave not in vistas:
+                vistas.add(chave)
+                unicas.append(x)
+        tarefas = unicas
         inicio = min((x.get("hour_to_start") for x in tarefas if x.get("hour_to_start")), default="")
         fim = max((x.get("hour_to_finish") for x in tarefas if x.get("hour_to_finish")), default="")
         intervalos = [_min(x.get("hour_to_lunch")) or 0 for x in tarefas]
@@ -148,6 +158,28 @@ def opcoes(req):
     return 200, {"de": ini.strftime("%d/%m/%Y"), "ate": (ini + timedelta(days=6)).strftime("%d/%m/%Y")}
 
 
+def _sem_aceite_fora(res, info, log):
+    """
+    02/12/2026: OS que o Experience lista como "Aceite não gerado" mas que não entraram na conferência
+    (a lista de OS disponíveis para aceite do projeto não traz, ou o projeto deu erro). Antes sumiam sem aviso.
+    """
+    por_fap = {r["fap"]: r for r in res}
+    saida = []
+    for fap, lista in (info.get("sem_aceite") or {}).items():
+        r = por_fap.get(fap)
+        ids = {str(o.get("id")) for o in (r["os"] + r["fora_periodo"])} if r else set()
+        motivo = "; ".join(_bloq_fap(r)) if r and _bloq_fap(r) else "o Experience não oferece esta OS em Gerar Novo Aceite"
+        for o in lista:
+            if str(o.get("id")) not in ids:
+                saida.append(f"OS {o.get('numos_sankhya')} ({o.get('company_name') or fap}, FAP {fap}, "
+                             f"{o.get('order_done_date')}, {o.get('person_name') or '?'}): {motivo}")
+    for o in info.get("sem_fap") or []:
+        saida.append(f"OS {o.get('numos_sankhya')} ({o.get('company_name')}, {o.get('order_done_date')}): projeto sem FAP no Experience")
+    for linha in saida:
+        log(f"  Sem aceite e fora da lista: {linha}")
+    return saida
+
+
 @rota("POST", "/api/aceite/conferir")
 def conferir(req):
     periodo = periodo_br(req.corpo.get("de"), req.corpo.get("ate"))
@@ -156,9 +188,12 @@ def conferir(req):
     def trabalho(t):
         core = _core()
         token = _login(core, t, novo=True)
-        faps = core.universo_de_faps(faps_txt or None, token)   # 05/11/2026: inclui os projetos ativos do Experience
         t.log(f"Período: {periodo[0]:%d/%m/%Y} a {periodo[1]:%d/%m/%Y}")
+        # 02/12/2026 (Fragoso): começa pelas OS "Aceite não gerado" do Experience; só essas FAPs são conferidas.
+        info = {}
+        faps = core.universo_de_faps(faps_txt or None, token, periodo=periodo, info=info, log=t.log)
         res = core.conferir_todas(token, faps, periodo, t.log)
+        fora_do_aceite = _sem_aceite_fora(res, info, t.log)
         t.log("Buscando os executantes das OS (só leitura)...")
         _preencher_executantes(token, res, periodo, t.log)
         t.log("Conferindo início, fim e intervalo de cada OS (só leitura)...")
@@ -167,6 +202,7 @@ def conferir(req):
         ESTADO["resultados"] = {r["fap"]: r for r in res}
         ESTADO["sem_referencia"] = {}
         ESTADO["aderencias"] = {}
+        ESTADO["correcoes"] = {}
         ESTADO["revisado"] = False  # 10/11/2026: toda conferência nova exige nova verificação dos textos antes do envio
         t.adicionar_arquivo("Prévia (.csv)", core.salvar_csv(res))
         # 16/11/2026: contagem por OS (o aceite é um por OS desde 09/10).
@@ -176,9 +212,16 @@ def conferir(req):
         bloq = len(sits) - prontas
         vazias = sum(1 for r in res if not r["os"] and not r["bloqueios"])
         marcar_uso("aceite")
+        aviso = ""
+        if "sem_aceite" in info:
+            n_sem = sum(len(v) for v in info["sem_aceite"].values()) + len(info.get("sem_fap") or [])
+            aviso = f" O Experience tem {n_sem} OS sem aceite no período."
+            if fora_do_aceite:
+                aviso += (f" {len(fora_do_aceite)} delas não aparecem para gerar aceite: "
+                          + "; ".join(fora_do_aceite) + ".")
         return {"mensagem": f"Conferência concluída: {prontas} OS pronta(s), {bloq} OS bloqueada(s) ({liberaveis} liberável(is) na tela), "
-                            f"{vazias} FAP(s) sem OS no período (ocultas), {verificar} OS para VERIFICAR. Nada foi enviado.",
-                "resultado": {"linhas": [_linha(r) for r in res if r["os"] or r["bloqueios"]]}}
+                            f"{vazias} FAP(s) sem OS no período (ocultas), {verificar} OS para VERIFICAR.{aviso} Nada foi enviado.",
+                "resultado": {"linhas": [_linha(r) for r in res if r["os"] or r["bloqueios"]], "sem_aceite_fora": fora_do_aceite}}
 
     t = GERENTE.iniciar("aceite_conferir", "Aceite de OS - conferência (só leitura)", trabalho,
                         pasta=PASTAS["aceite"])
@@ -215,14 +258,18 @@ def revisar_textos(req):
             v["original"] = textos[k]
         t.log("Comparando a Solução com o título e o Detalhamento das tarefas (só leitura)...")
         aderencias, sem_referencia, tarefas = _aderencias(_login(_core(), t), t, revisoes)
-        _revisar_com_ia(t, textos, revisoes, aderencias, sem_referencia, tarefas)
+        indicios = {}
+        _revisar_com_ia(t, textos, revisoes, aderencias, sem_referencia, tarefas, indicios)
+        correcoes = _alerta_correcao(t, textos, revisoes, indicios)
+        ESTADO["correcoes"] = correcoes
         ESTADO["sem_referencia"] = sem_referencia
         ESTADO["aderencias"] = aderencias   # 11/11/2026: o título também pode ser ajustado no "Conferir aderência"
         ESTADO["revisado"] = True
         marcar_uso("aceite")
         return {"mensagem": f"Revisão concluída: {len(revisoes)} de {len(textos)} texto(s) com ajuste ou ponto a conferir e "
-                            f"{len(aderencias)} para conferir a aderência à demanda. Nada foi gravado.",
-                "resultado": {"revisoes": revisoes, "aderencias": aderencias, "sem_referencia": sem_referencia}}
+                            f"{len(aderencias)} para conferir a aderência à demanda"
+                            + (f", {len(correcoes)} com CORREÇÃO/BUG no texto (destacadas em vermelho)" if correcoes else "") + ". Nada foi gravado.",
+                "resultado": {"revisoes": revisoes, "aderencias": aderencias, "sem_referencia": sem_referencia, "correcoes": correcoes}}
 
     t = GERENTE.iniciar("aceite_revisar", "Aceite de OS - revisão dos textos", trabalho, pasta=PASTAS["aceite"])
     return 200, {"tarefa": t.id}
@@ -284,7 +331,26 @@ def _aderencias(token, t, revisoes):
     return saida, sem_ref, todas
 
 
-def _revisar_com_ia(t, textos, revisoes, aderencias, sem_referencia, tarefas):
+def _alerta_correcao(t, textos, revisoes, indicios):
+    """01/12/2026 (Fragoso): Solução com "correção", erro, problema, defeito, bug etc. Destaque, sugestão e e-mail. Só lê."""
+    try:
+        import alerta_correcao
+    except ImportError:
+        t.log("Alerta de correção/bug não instalado.")
+        return {}
+    info = {}
+    for r in ESTADO["resultados"].values():
+        for o in r["os"]:
+            info[f"{r['fap']}|{o['id']}"] = {"fap": r["fap"], "parceiro": r["parceiro"], "os": o.get("numos_sankhya"),
+                                             "data": o.get("date_done"), "executante": o.get("_executante")}
+    try:
+        return alerta_correcao.verificar(t, {k: v for k, v in textos.items() if (v or "").strip()}, revisoes, info, indicios)
+    except Exception as e:   # o alerta nunca derruba a revisão
+        t.log(f"Aviso: o alerta de correção/bug falhou ({e.__class__.__name__}: {e}).")
+        return {}
+
+
+def _revisar_com_ia(t, textos, revisoes, aderencias, sem_referencia, tarefas, indicios=None):
     """
     16/11/2026 (Fragoso): com a chave do Gemini no cofre, a IA corrige a Solução (concordância, ortografia, pontuação)
     e sugere título para a tarefa quando o atual não descreve a demanda. Substitui a sugestão do corretor local só
@@ -302,22 +368,45 @@ def _revisar_com_ia(t, textos, revisoes, aderencias, sem_referencia, tarefas):
     itens = [(k, sol) for k, sol in textos.items() if (sol or "").strip()]
     t.log(f"Revisando {len(itens)} Solução(ões) com IA (Gemini). O texto, o título e o Detalhamento saem do computador para o Google.")
 
-    def um(item):
-        k, sol = item
-        tar = tarefas.get(k) or {}
+    import threading
+    # 25/11/2026: várias Soluções por chamada (a cota grátis do Gemini conta chamadas por dia e por modelo) e,
+    # com 3 lotes seguidos falhando sem nenhum acerto, a IA para nesta rodada em vez de insistir em todas.
+    parar = threading.Event()
+    seguidas = {"n": 0, "ok": 0}
+    trava = threading.Lock()
+    lotes = [itens[n:n + ia_revisao.LOTE] for n in range(0, len(itens), ia_revisao.LOTE)]
+
+    def lote(grupo):
+        if parar.is_set():
+            return [(k, None, "IA interrompida nesta rodada (falhas seguidas)") for k, _ in grupo]
+        pedido = []
+        for n, (k, sol) in enumerate(grupo, 1):
+            tar = tarefas.get(k) or {}
+            pedido.append({"id": str(n), "solucao": sol, "titulo": tar.get("titulo") or "", "detalhamento": tar.get("detalhamento") or ""})
         try:
-            return k, ia_revisao.revisar(sol, tar.get("titulo") or "", tar.get("detalhamento") or ""), None
+            res = ia_revisao.revisar_lote(pedido)
         except Exception as e:   # uma falha não derruba a revisão
-            return k, None, str(e)
+            with trava:
+                seguidas["n"] += 1
+                if seguidas["n"] >= 3 and not seguidas["ok"]:
+                    parar.set()
+            return [(k, None, str(e)) for k, _ in grupo]
+        with trava:
+            seguidas["n"], seguidas["ok"] = 0, seguidas["ok"] + 1
+        return [(k, res.get(str(n)), None if res.get(str(n)) else "a IA não devolveu este caso no lote")
+                for n, (k, _) in enumerate(grupo, 1)]
 
     corrigidos, titulos, falhas = 0, 0, []
     with ThreadPoolExecutor(max_workers=2) as ex:
-        for i, (k, res, erro) in enumerate(ex.map(um, itens), 1):
+        resultados = (r for grupo in ex.map(lote, lotes) for r in grupo)
+        for i, (k, res, erro) in enumerate(resultados, 1):
             if i % 10 == 0:
                 t.log(f"  IA: {i}/{len(itens)}")
             if erro:
                 falhas.append(erro)
                 continue
+            if indicios is not None and (res.get("indicio_bug") or "").strip():
+                indicios[k] = res["indicio_bug"].strip()[:300]   # 01/12/2026: alerta de correção/bug
             novo = (res.get("solucao_corrigida") or "").strip()
             original = textos[k]
             if novo and " ".join(novo.split()) != " ".join(original.split()):
@@ -337,6 +426,8 @@ def _revisar_com_ia(t, textos, revisoes, aderencias, sem_referencia, tarefas):
     t.log(f"IA: {corrigidos} texto(s) com correção, {titulos} título(s) sugerido(s), {len(falhas)} falha(s).")
     if falhas:
         t.log(f"  Primeira falha da IA: {falhas[0]}")
+    if parar.is_set():
+        t.log("  A IA parou depois de 3 lotes seguidos sem nenhum acerto; o restante ficou só com o corretor local.")
 
 
 def _dados_da_gravacao(token, core, r, o, original, texto, so_horario=False):
@@ -356,8 +447,13 @@ def _dados_da_gravacao(token, core, r, o, original, texto, so_horario=False):
     if motivos:
         raise ErroUsuario("Esta OS não pode ser alterada: " + "; ".join(motivos) + ".")
     tarefas = get_order_tasks(token, oid) or []
-    if len(tarefas) != 1:
-        raise ErroUsuario(f"Esta OS tem {len(tarefas)} tarefas. Por segurança, corrija direto no Experience.")
+    # 02/12/2026 (Fragoso, OS 7204245): o Experience devolve a mesma Sub-OS repetida (até 20 cópias, bug conhecido de
+    # /orders/{id}/tasks). Se todas as cópias são idênticas (data, horário, intervalo, texto e notas), é uma tarefa só e
+    # a gravação segue. Se alguma for diferente, é OS com várias tarefas de verdade: continua bloqueado.
+    copias = {(x.get("date_done"), x.get("hour_to_start"), x.get("hour_to_finish"), x.get("hour_to_lunch") or "00:00",
+               x.get("additional_information") or "", x.get("additional_notes") or "") for x in tarefas}
+    if len(copias) != 1:
+        raise ErroUsuario(f"Esta OS tem {len(copias)} tarefas diferentes. Por segurança, corrija direto no Experience.")
     t = tarefas[0]
     info = t.get("additional_information") or ""
     if MARCADOR_SOLUCAO not in info and not so_horario:   # 16/11/2026: na correção de horário o texto não é tocado
@@ -509,8 +605,22 @@ def gravar_solucao(req):
     clickup_ok, clickup_msg = _atualizar_observacoes(token, r, o, agora)
     with open(os.path.join(PASTA_DADOS, "solucao_correcoes.jsonl"), "a", encoding="utf-8") as f:
         f.write(json.dumps({"quando": datetime.now().isoformat(timespec="seconds"), "fap": r["fap"], "order_id": o["id"], "os": o.get("numos_sankhya"), "antes": original, "depois": agora, "clickup": clickup_msg}, ensure_ascii=False) + "\n")
+    # 01/12/2026: o alerta de correção/bug é refeito com o texto gravado (a indicação da IA não vale mais).
+    correcao = []
+    try:
+        import alerta_correcao
+        correcao = alerta_correcao.achar(agora)
+    except ImportError:
+        pass
+    k = f"{r['fap']}|{o['id']}"
+    if correcao:
+        ESTADO["correcoes"][k] = {"original": agora, "termos": correcao, "indicio_ia": "", "sugerido": alerta_correcao.sugestao_reserva(agora),
+                                  "fonte": "troca simples", "motivo": "texto gravado ainda tem esses termos"}
+        ESTADO["correcoes"][k]["restam"] = alerta_correcao.achar(ESTADO["correcoes"][k]["sugerido"])
+    else:
+        ESTADO["correcoes"].pop(k, None)
     marcar_uso("aceite")
-    return 200, {"solucao": agora, "clickup_ok": clickup_ok, "mensagem": f"Solução da OS {o.get('numos_sankhya')} corrigida no Experience. {clickup_msg}. Nenhum aceite foi gerado."}
+    return 200, {"solucao": agora, "clickup_ok": clickup_ok, "correcao": ESTADO["correcoes"].get(k), "mensagem": f"Solução da OS {o.get('numos_sankhya')} corrigida no Experience. {clickup_msg}. Nenhum aceite foi gerado."}
 
 
 def _hhmm(v, campo):
@@ -607,16 +717,23 @@ def enviar(req):
         liberar = [str(m) for m in (it.get("liberar") or [])]
         if o.get("_bloqueios") and sorted(liberar) != sorted(o["_bloqueios"]):
             raise ErroUsuario(f"A OS {o.get('numos_sankhya') or oid} da FAP {f} está bloqueada e não foi liberada: {'; '.join(o['_bloqueios'])}.")
-        selecionadas.append((r, oid, o, liberar if o.get("_bloqueios") else None))
-    for r, oid, o, liberar in selecionadas:
+        # 01/12/2026 (Fragoso): texto com correção/bug só vai se gravado sem os termos ou liberado na tela.
+        cor = (ESTADO.get("correcoes") or {}).get(f"{f}|{oid}")
+        if cor and not it.get("liberar_texto"):
+            raise ErroUsuario(f"A OS {o.get('numos_sankhya') or oid} da FAP {f} tem correção/bug no texto "
+                              f"({', '.join(cor.get('termos') or []) or 'indício apontado pela IA'}). Grave a sugestão ou libere o texto na tela.")
+        selecionadas.append((r, oid, o, liberar if o.get("_bloqueios") else None, cor))
+    for r, oid, o, liberar, cor in selecionadas:
         if liberar:
             _registrar_liberacao(r, o, liberar)
+        if cor:
+            _registrar_liberacao(r, o, [f"texto com correção/bug: {', '.join(cor.get('termos') or []) or cor.get('indicio_ia') or ''}"])
 
     def trabalho(t):
         core = _core()
         token = _login(core, t)
         ok_total, situacao = 0, {}
-        for r, oid, _o, liberar in selecionadas:
+        for r, oid, _o, liberar, _cor in selecionadas:
             ok, msg = core.enviar_os(token, r, oid, liberar=liberar)
             t.log(msg)
             situacao[f"{r['fap']}|{oid}"] = "ENVIADA" if ok else "FALHOU"

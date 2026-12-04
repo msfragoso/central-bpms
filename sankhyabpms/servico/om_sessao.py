@@ -350,6 +350,14 @@ class _Om:
     def _ver_requisicao(self, req):
         """Guarda mgeSession/sktk das chamadas que o próprio OM faz depois do login."""
         try:
+            if "service.sbr" in req.url and "agenda.recursos" in req.url:   # 02/12/2026: Agenda de Recursos
+                q = parse_qs(urlparse(req.url).query)
+                mge = (q.get("mgeSession") or [""])[0]
+                sktk = req.headers.get("sktk") or ""
+                if mge and sktk:
+                    self.sktk_agenda = (mge, sktk)
+                if "/mgeos/" in req.url:
+                    return
             if "/mge/service.sbr" not in req.url:
                 return
             q = parse_qs(urlparse(req.url).query)
@@ -587,6 +595,79 @@ class _Om:
             if str(j.get("status")) != "1":
                 raise RuntimeError(f"O OM não confirmou ({servico}): {j.get('statusMessage') or j.get('statusMessageID') or str(j)[:300]}")
             return j
+        return self._executar(fazer, timeout=180)
+
+    # ---------------------------------------------------------------- Agenda de Recursos
+    # 02/12/2026 (Fragoso): tarefas do ClickUp com Origem = "Horas Cruzadas" viram evento na
+    # Agenda de Recursos (ver C:\sankhya_integracao\clickup_sync\om_agenda.py). A tela chama
+    # /mgeos/service.sbr. Primeiro tenta sem a licença da tela; se o OM pedir, abre a tela numa aba
+    # própria da janela do OM para pegar o token (sktk) e tenta de novo.
+    URL_TELA_AGENDA = ("https://skw.sankhya.com.br/mge/system.jsp#app/"
+                       "YnIuY29tLnNhbmtoeWEub3MubW92LmFnZW5kYS5yZWN1cnNvcw==")
+    RESOURCE_AGENDA = "br.com.sankhya.os.mov.agenda.recursos"
+
+    def _token_agenda(self, forcar=False):
+        mge = self.sessao["mgeSession"]
+        pronto = lambda: getattr(self, "sktk_agenda", None) and self.sktk_agenda[0] == mge
+        if pronto() and not forcar:
+            return self.sktk_agenda[1]
+        if not forcar:
+            return ""
+        self.sktk_agenda = None
+        pagina = getattr(self, "_pagina_agenda", None)
+        if pagina is None or pagina.is_closed():
+            pagina = self._ctx.new_page()
+            self._pagina_agenda = pagina
+        pagina.goto(self.URL_TELA_AGENDA, wait_until="domcontentloaded", timeout=60000)
+        limite = time.time() + 45
+        while time.time() < limite and not pronto():
+            pagina.wait_for_timeout(500)
+        if not pronto():
+            raise RuntimeError("A tela Agenda de Recursos não abriu na janela do Sankhya-OM (sem a licença da tela). "
+                               "Nada foi gravado. Clique em 'Mostrar janela do OM' para ver o que aconteceu.")
+        return self.sktk_agenda[1]
+
+    def chamar_agenda(self, servico, corpo):
+        """POST na Agenda de Recursos (/mgeos). Só status "1" é sucesso."""
+        if not self.sessao:
+            raise RuntimeError("Sankhya-OM não conectado. Conecte e faça o login.")
+
+        def fazer():
+            self._abrir()
+            ultimo = None
+            for tentativa in (1, 2):
+                # 02/12/2026 (2º teste): sem a licença da tela, carregarAgendas responde "1" mas não traz os eventos
+                # e o Sync criava duplicado. Agora sempre com a licença: abre a tela se ainda não tiver o sktk.
+                ja_tem = getattr(self, "sktk_agenda", None) and self.sktk_agenda[0] == self.sessao["mgeSession"]
+                sktk = self._token_agenda(forcar=tentativa > 1 or not ja_tem)
+                cab = {"Content-Type": "application/json; charset=UTF-8", "Origin": "https://skw.sankhya.com.br",
+                       "Referer": URL_OM}
+                if sktk:
+                    cab["sktk"] = sktk
+                r = self._ctx.request.post(
+                    "https://skw.sankhya.com.br/mgeos/service.sbr",
+                    params={"serviceName": servico, "application": "AgendaRecursos", "outputType": "json",
+                            "preventTransform": "false", "mgeSession": self.sessao["mgeSession"],
+                            "resourceID": self.RESOURCE_AGENDA, "vss": "1"},
+                    headers=cab, data=json.dumps({"serviceName": servico, "requestBody": corpo}), timeout=120000)
+                try:
+                    j = json.loads(r.text())
+                except ValueError:
+                    raise RuntimeError(f"O OM respondeu algo inesperado (HTTP {r.status}). A sessão pode ter expirado.")
+                if str(j.get("status")) == "1":
+                    return j
+                ultimo = j.get("statusMessage") or j.get("statusMessageID") or str(j)[:300]
+                # 02/12/2026 (1º teste): "A sessão com o serviço de autenticação da licença expirou" é falta
+                # da licença da TELA (sktk), não queda do login: não derruba a sessão, abre a tela e tenta de novo.
+                licenca = "licen" in str(ultimo).lower()
+                if not licenca and ("sess" in str(ultimo).lower() or str(j.get("status")) == "3"):
+                    self.sessao = None
+                    self.estado = "desconectado"
+                    self.mensagem = "A sessão do Sankhya-OM expirou. Conecte de novo."
+                    break
+                if tentativa == 2 or not licenca and sktk:
+                    break   # já foi com a licença nova da tela: o erro é do próprio OM
+            raise RuntimeError(f"O OM não confirmou ({servico}): {ultimo}")
         return self._executar(fazer, timeout=180)
 
     # 06/11/2026 (Fragoso): portal de chamados (ajuda.sankhya.com.br, Zendesk) com o mesmo login Sankhya ID.
