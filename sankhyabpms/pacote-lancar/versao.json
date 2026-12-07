@@ -1,5 +1,5 @@
 {
- "versao": "1.13.0",
- "sha256": "c83642b424926795dc453e760a728b8825e60763f24bbbd9c2fca451fe2c95ea",
- "novidades": "## 1.13.0 — 06/11/2026\n- Nova tela Chamados: acompanha os chamados do portal ajuda.sankhya.com.br (cola um ou vários links,\n  exclui quando quiser). Lê o andamento com o login Sankhya ID do navegador da Central, sem abrir abas\n  e só leitura: status igual ao do portal, assunto, última resposta e dias sem movimento. Sinais de\n  resposta nova, aguardando você, acompanhamento vencido e parado, com cores por status, parceiro em\n  etiqueta editável e adiamento com um clique. Leitura automática de hora em hora nos dias úteis (sem\n  feriados), aviso no topo das telas e e-mail só com o que é novo. Os chamados ficam só no computador.\n- Sync: listas sem número de FAP no nome ficam fora (também na contagem da tela).\n- Lançar ClickUp: ícone azul no atalho e no navegador, para não confundir com a Central (verde)."
+ "versao": "1.22.1",
+ "sha256": "e25fd5affd491b0c195e9d23172bc453033f81d448fd8e2b39abf100f83d4ab0",
+ "novidades": "## 1.22.1 — 07/12/2026\n- Lançar ClickUp, X-Interno: as listas voltaram a aparecer depois que as pastas e listas foram renomeadas no\n  ClickUp (\"Adm\" virou a subpasta \"1-Adm\" dentro de \"1-BP-MS\"; listas \"1-Treinamentos\" e\n  \"1-Tickets Acompanhamento\"). A busca agora é pelo ID da lista, então renomear não quebra mais."
 }

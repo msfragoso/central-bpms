@@ -84,8 +84,22 @@ def periodo(req):
 
 PARCEIRO_HC = "X-Horas Cruzadas"
 PARCEIRO_INTERNO = "X-Interno"
-# 04/11/2026 (Fragoso): além de Adm / Particular, o X-Interno lança nestas listas da pasta 1-BP-MS.
-LISTAS_INTERNO_1BPMS = {"treinamentos", "tickets acompanhamento"}
+# 04/11/2026 (Fragoso): além de Adm / Particular, o X-Interno lança em Treinamentos e Tickets Acompanhamento.
+# 07/12/2026 (Fragoso): as pastas/listas foram renomeadas no ClickUp ("Adm" virou a subpasta "1-Adm" dentro
+# de "1-BP-MS"; "Treinamentos" -> "1-Treinamentos"; "Tickets Acompanhamento" -> "1-Tickets Acompanhamento").
+# A busca passou a ser pelo ID da lista (não quebra em renomeação); o nome só serve de reserva,
+# ignorando o prefixo "1-", se um dia a lista for recriada com outro ID.
+LISTAS_INTERNO = [  # (id da lista, nome de reserva, pasta de reserva, usa subtarefa do mês)
+    ("901325615809", "particular", "adm", True),
+    ("901310087203", "treinamentos", "bp-ms", False),
+    ("901325719104", "tickets acompanhamento", "bp-ms", False),
+]
+
+
+def _sem_prefixo(nome):
+    """'1-Adm' -> 'adm'; '1-Tickets Acompanhamento' -> 'tickets acompanhamento'."""
+    import re
+    return re.sub(r"^\s*\d+\s*-\s*", "", nome or "").strip().lower()
 
 
 def _pastas_ou_erro():
@@ -98,21 +112,41 @@ def _pastas_ou_erro():
         raise ErroUsuario(str(e))
 
 
+def _lista_por_id(lista_id):
+    """(pasta, lista) lendo GET /list/{id}; None se a conta não alcança a lista."""
+    try:
+        import requests
+        from clickup_sync.config import CLICKUP_API, CLICKUP_HEADERS
+        r = requests.get(f"{CLICKUP_API}/list/{lista_id}", headers=CLICKUP_HEADERS, timeout=30)
+        if r.status_code != 200:
+            return None
+        l = r.json()
+        return (l.get("folder") or {"name": ""}), {"id": l.get("id") or lista_id, "name": l.get("name") or ""}
+    except Exception:
+        return None
+
+
 def _listas_interno():
     """Listas do X-Interno que a conta alcança. Adm / Particular usa a subtarefa do mês; as outras, não."""
     pastas, _ = _pastas_ou_erro()
+    todas = [(f, l) for f in pastas for l in f.get("lists", [])]
     saida = []
-    adm = next((f for f in pastas if f["name"].strip().lower() == "adm"), None)
-    particular = next((l for l in (adm or {}).get("lists", []) if l["name"].strip().lower() == "particular"), None)
-    if particular:
-        saida.append({"id": str(particular["id"]), "nome": f"Adm / {particular['name']}", "mensal": True})
-    pasta = next((f for f in pastas if f["name"].strip().lower() == "1-bp-ms"), None)
-    for l in sorted((pasta or {}).get("lists", []), key=lambda x: x["name"].lower()):
-        if l["name"].strip().lower() in LISTAS_INTERNO_1BPMS:
-            saida.append({"id": str(l["id"]), "nome": l["name"].strip(), "mensal": False})
+    for lista_id, nome_reserva, pasta_reserva, mensal in LISTAS_INTERNO:
+        achada = next(((f, l) for f, l in todas if str(l["id"]) == lista_id), None) or next(
+            ((f, l) for f, l in todas
+             if _sem_prefixo(l["name"]) == nome_reserva and _sem_prefixo(f["name"]) == pasta_reserva), None)
+        if not achada:
+            # A subpasta "1-Adm" fica dentro de "1-BP-MS"; se a leitura das pastas não trouxer subpastas,
+            # pergunta a lista direto pelo ID (só leitura). Sem acesso, a lista fica de fora.
+            achada = _lista_por_id(lista_id)
+        if not achada:
+            continue
+        f, l = achada
+        nome = f"{f['name'].strip()} / {l['name'].strip()}" if mensal else l["name"].strip()
+        saida.append({"id": str(l["id"]), "nome": nome, "mensal": mensal})
     if not saida:
-        raise ErroUsuario("Não achei as listas do X-Interno (Adm / Particular, Treinamentos, Tickets Acompanhamento). "
-                          "Sua conta do ClickUp pode não ter acesso a elas.")
+        raise ErroUsuario("Não achei as listas do X-Interno (1-Adm / Particular, 1-Treinamentos, "
+                          "1-Tickets Acompanhamento). Sua conta do ClickUp pode não ter acesso a elas.")
     return saida
 
 

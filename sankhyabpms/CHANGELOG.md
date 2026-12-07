@@ -8,6 +8,11 @@ Formato da versão: **MAIOR.MENOR.CORREÇÃO** (ex.: 1.2.3)
 Cada publicação no GitHub ganha uma versão aqui, a mesma no rodapé das telas e
 uma etiqueta (tag) `vX.Y.Z` no repositório.
 
+## 1.22.1 — 07/12/2026
+- Lançar ClickUp, X-Interno: as listas voltaram a aparecer depois que as pastas e listas foram renomeadas no
+  ClickUp ("Adm" virou a subpasta "1-Adm" dentro de "1-BP-MS"; listas "1-Treinamentos" e
+  "1-Tickets Acompanhamento"). A busca agora é pelo ID da lista, então renomear não quebra mais.
+
 ## 1.22.0 — 04/12/2026
 - Aceite de OS: alerta quando a Solução fala em correção, erro, problema, defeito ou qualquer coisa que pareça bug
   na ferramenta. A linha fica com faixa vermelha e os termos marcados, o botão "Correção/bug: ver sugestão" propõe
