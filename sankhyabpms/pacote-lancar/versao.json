@@ -1,5 +1,5 @@
 {
- "versao": "1.22.1",
- "sha256": "e25fd5affd491b0c195e9d23172bc453033f81d448fd8e2b39abf100f83d4ab0",
- "novidades": "## 1.22.1 — 07/12/2026\n- Lançar ClickUp, X-Interno: as listas voltaram a aparecer depois que as pastas e listas foram renomeadas no\n  ClickUp (\"Adm\" virou a subpasta \"1-Adm\" dentro de \"1-BP-MS\"; listas \"1-Treinamentos\" e\n  \"1-Tickets Acompanhamento\"). A busca agora é pelo ID da lista, então renomear não quebra mais."
+ "versao": "1.22.2",
+ "sha256": "a54aa0596b09c93d50f0fadde1b6c341a9dc6c6031155383d81ca042cb40712f",
+ "novidades": "## 1.22.2 — 11/12/2026\n- Lançar ClickUp: a tarefa avulsa passa a entrar na tarefa pai \"Atendimento Avulso da Base\" da lista do parceiro\n  (nome novo da antiga \"1-Atendimento Base\", renomeada no ClickUp em 10/12/2026), com o mês dentro dela, como antes.\n  Sem o ajuste, o Lançar criava uma \"1-Atendimento Base\" duplicada. O nome antigo ainda é aceito, com aviso para renomear;\n  com duas pais na lista, usa a aberta e mais antiga.\n- Status Report: \"Atendimento Avulso da Base\" continua agrupado em \"Atendimentos avulsos\"."
 }

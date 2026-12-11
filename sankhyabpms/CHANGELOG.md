@@ -8,6 +8,13 @@ Formato da versão: **MAIOR.MENOR.CORREÇÃO** (ex.: 1.2.3)
 Cada publicação no GitHub ganha uma versão aqui, a mesma no rodapé das telas e
 uma etiqueta (tag) `vX.Y.Z` no repositório.
 
+## 1.22.2 — 11/12/2026
+- Lançar ClickUp: a tarefa avulsa passa a entrar na tarefa pai "Atendimento Avulso da Base" da lista do parceiro
+  (nome novo da antiga "1-Atendimento Base", renomeada no ClickUp em 10/12/2026), com o mês dentro dela, como antes.
+  Sem o ajuste, o Lançar criava uma "1-Atendimento Base" duplicada. O nome antigo ainda é aceito, com aviso para renomear;
+  com duas pais na lista, usa a aberta e mais antiga.
+- Status Report: "Atendimento Avulso da Base" continua agrupado em "Atendimentos avulsos".
+
 ## 1.22.1 — 07/12/2026
 - Lançar ClickUp, X-Interno: as listas voltaram a aparecer depois que as pastas e listas foram renomeadas no
   ClickUp ("Adm" virou a subpasta "1-Adm" dentro de "1-BP-MS"; listas "1-Treinamentos" e

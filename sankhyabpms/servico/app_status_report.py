@@ -134,7 +134,9 @@ def _demanda(tid, info):
     if not cadeia:
         return ""
     topo = cadeia[-1]
-    if re.search(r"atendimento base", topo, re.I) or all(re.match(r"\d{4}-\d{2}\b", c) or re.search(r"atendimento base", c, re.I) for c in cadeia):
+    # 11/12/2026: a pai "1-Atendimento Base" foi renomeada para "Atendimento Avulso da Base"; os dois nomes valem.
+    base = r"atendimento (avulso da )?base"
+    if re.search(base, topo, re.I) or all(re.match(r"\d{4}(-\d{2}\b| demandas)", c, re.I) or re.search(base, c, re.I) for c in cadeia):
         return "Atendimentos avulsos"
     return topo
 
