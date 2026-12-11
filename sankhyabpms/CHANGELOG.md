@@ -8,7 +8,8 @@ Formato da versão: **MAIOR.MENOR.CORREÇÃO** (ex.: 1.2.3)
 Cada publicação no GitHub ganha uma versão aqui, a mesma no rodapé das telas e
 uma etiqueta (tag) `vX.Y.Z` no repositório.
 
-## 1.22.2 — 11/12/2026
+## 1.25.1 — 11/12/2026
+- (As versões 1.23.0 a 1.25.0 ainda estão só no PC; não mudaram o Lançar ClickUp.)
 - Lançar ClickUp: a tarefa avulsa passa a entrar na tarefa pai "Atendimento Avulso da Base" da lista do parceiro
   (nome novo da antiga "1-Atendimento Base", renomeada no ClickUp em 10/12/2026), com o mês dentro dela, como antes.
   Sem o ajuste, o Lançar criava uma "1-Atendimento Base" duplicada. O nome antigo ainda é aceito, com aviso para renomear;

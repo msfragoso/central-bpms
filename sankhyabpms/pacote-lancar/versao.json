@@ -1,5 +1,5 @@
 {
- "versao": "1.22.2",
- "sha256": "a54aa0596b09c93d50f0fadde1b6c341a9dc6c6031155383d81ca042cb40712f",
- "novidades": "## 1.22.2 — 11/12/2026\n- Lançar ClickUp: a tarefa avulsa passa a entrar na tarefa pai \"Atendimento Avulso da Base\" da lista do parceiro\n  (nome novo da antiga \"1-Atendimento Base\", renomeada no ClickUp em 10/12/2026), com o mês dentro dela, como antes.\n  Sem o ajuste, o Lançar criava uma \"1-Atendimento Base\" duplicada. O nome antigo ainda é aceito, com aviso para renomear;\n  com duas pais na lista, usa a aberta e mais antiga.\n- Status Report: \"Atendimento Avulso da Base\" continua agrupado em \"Atendimentos avulsos\"."
+ "versao": "1.25.1",
+ "sha256": "db978a9601fa9fa17a15abb68915228b25f9b4cd3edcfde609f49ad402702d8b",
+ "novidades": "## 1.25.1 — 11/12/2026\n- (As versões 1.23.0 a 1.25.0 ainda estão só no PC; não mudaram o Lançar ClickUp.)\n- Lançar ClickUp: a tarefa avulsa passa a entrar na tarefa pai \"Atendimento Avulso da Base\" da lista do parceiro\n  (nome novo da antiga \"1-Atendimento Base\", renomeada no ClickUp em 10/12/2026), com o mês dentro dela, como antes.\n  Sem o ajuste, o Lançar criava uma \"1-Atendimento Base\" duplicada. O nome antigo ainda é aceito, com aviso para renomear;\n  com duas pais na lista, usa a aberta e mais antiga.\n- Status Report: \"Atendimento Avulso da Base\" continua agrupado em \"Atendimentos avulsos\"."
 }
