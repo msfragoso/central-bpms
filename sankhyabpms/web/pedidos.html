@@ -12,6 +12,7 @@
 <meta name="theme-color" content="#0a7a52">
 <script src="assets/login.js"></script>
 <style>
+  .descricao { max-width: 260px; white-space: normal; }
   .kpis { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin: 14px 0; }
   .kpi { background: var(--card); border: 1px solid var(--linha); border-radius: var(--raio); padding: 10px 14px; }
   .kpi b { display: block; font-size: 26px; line-height: 1.2; font-variant-numeric: tabular-nums; }
@@ -91,7 +92,7 @@
     <section class="card">
       <div class="tabela-caixa">
         <table>
-          <thead><tr><th>Situação</th><th>Parceiro</th><th>FAP</th><th title="Dados do Experience">Pedido <small>(Experience)</small></th><th class="num" title="Dados do Experience">Negociado</th><th class="num" title="Dados do Experience">Consumido</th><th class="num">Saldo</th><th class="num">Tarefas no período</th><th class="num">Sobra</th><th></th></tr></thead>
+          <thead><tr><th>Situação</th><th>Parceiro</th><th>FAP</th><th title="Termômetro do projeto no Experience (Gestão > Dados > Descrição)">Descrição da FAP <small>(Experience)</small></th><th title="Dados do Experience">Pedido <small>(Experience)</small></th><th class="num" title="Dados do Experience">Negociado</th><th class="num" title="Dados do Experience">Consumido</th><th class="num">Saldo</th><th class="num">Tarefas no período</th><th class="num">Sobra</th><th></th></tr></thead>
           <tbody id="corpo"></tbody>
         </table>
       </div>
@@ -114,7 +115,7 @@
   const casaBusca = (r) => {
     const termo = semAcento(busca);
     if (!termo) return true;
-    const alvo = semAcento(`${r.parceiro} ${r.fap} ${r.parceiro} (FAP ${r.fap})`);
+    const alvo = semAcento(`${r.parceiro} ${r.fap} ${r.parceiro} (FAP ${r.fap}) ${r.descricao || ""}`);
     return termo.split(/\s+/).every((p) => alvo.includes(p));
   };
   // Tipo de operação do pedido: 104 Medição; Empreito e Banco de Horas só têm ajuste manual.
@@ -169,6 +170,7 @@
         <td><span class="sit ${CLASSE[r.situacao] || "conferir"}">${esc(r.situacao)}</span></td>
         <td>${esc(r.parceiro)}${r.observacao ? `<div class="obs">${esc(r.observacao)}</div>` : ""}</td>
         <td>${esc(r.fap)}</td>
+        <td class="descricao">${esc(r.descricao || "—")}</td>
         <td>${(r.pedidos || []).map((p) => `${esc(p.rotulo)}<div class="obs">${esc(p.natureza)}</div>`
           + (p.medicao === false ? `<span class="selo-tipo" title="Só pedidos 104 - SERV MEDIÇÃO podem ser ajustados pela Central">🔒 ${esc(p.tipo)}</span>`
             : p.tipo ? `<div class="tipo-ok">${esc(p.tipo)}</div>` : "")).join("") || "—"}</td>
@@ -178,11 +180,11 @@
         <td><button class="abrir-det" data-i="${i}" type="button">ver tarefas</button>
           ${["FALTAM HORAS", "SALDO BAIXO"].includes(r.situacao) && (r.pedidos || []).length === 1 && r.medicao !== false
             ? `<br><button class="abrir-det" data-ajuste="${esc(r.pedidos[0].rotulo)}" data-sobra="${r.sobra}" type="button">ajustar no OM</button>` : ""}</td>
-      </tr><tr class="detalhe oculto" id="det-${i}"><td colspan="10"><table>
+      </tr><tr class="detalhe oculto" id="det-${i}"><td colspan="11"><table>
         <thead><tr><th>Data</th><th>Período</th><th class="num">Horas</th><th>Tarefa</th><th>Responsável</th><th>Status</th></tr></thead>
         <tbody>${(r.tarefas || []).map((t) => `<tr><td>${esc(t.data)}</td><td>${esc(t.periodo)}</td><td class="num">${esc(t.horas)}</td>
           <td><a href="${esc(t.url)}" target="_blank" rel="noopener">${esc(t.nome)}</a></td><td>${esc(t.responsavel)}</td><td>${esc(t.status)}</td></tr>`).join("")}</tbody>
-      </table></td></tr>`).join("") || `<tr><td colspan="10">${busca.trim() ? "Nenhuma linha com esse parceiro ou FAP neste filtro." : "Nenhum pedido em alerta neste período."}</td></tr>`;
+      </table></td></tr>`).join("") || `<tr><td colspan="11">${busca.trim() ? "Nenhuma linha com esse parceiro ou FAP neste filtro." : "Nenhum pedido em alerta neste período."}</td></tr>`;
     const av = dados.avisos || [];
     $("#card-avisos").classList.toggle("oculto", !av.length);
     $("#avisos").innerHTML = av.map((a) => `<li>${esc(a)}</li>`).join("");
