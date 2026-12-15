@@ -126,20 +126,16 @@ def _tipo_do_pedido(pedido):
 
 
 def _descricao_da_fap(token, projeto):
-    """15/12/2026 (Fragoso): coluna "Descrição da FAP". Vem do Termômetro do projeto no Experience
-    (Gestão > Dados, campo "Descrição", última versão); vazio, usa o Objetivo SMART se vier no projeto.
+    """15/12/2026 (Fragoso): coluna "Descrição da FAP" = Objetivo SMART dos Dados do projeto no Experience
+    (Gestão > Dados; GET implantations/{id}/data, chave data.smart). Não usa a Descrição do Termômetro.
     Falha na leitura não derruba a linha: só fica sem descrição."""
-    texto = ""
     try:
         from app_projetos import Cliente
-        termo = Cliente(token).get(f"implantations/{int(projeto['id'])}/thermometer") or []
-        termo = next((x for x in termo if x.get("is_latest_version")), termo[0] if termo else {})
-        texto = (termo or {}).get("description") or ""
+        dados = Cliente(token).get(f"implantations/{int(projeto['id'])}/data") or {}
+        texto = dados.get("smart") if isinstance(dados, dict) else ""
     except Exception:
         texto = ""
-    if not str(texto).strip():
-        texto = next((v for k, v in projeto.items() if "smart" in str(k).lower() and isinstance(v, str) and v.strip()), "")
-    return " ".join(str(texto).split())
+    return " ".join(str(texto or "").split())
 
 
 def _linha_do_projeto(token, fap, grupo):
