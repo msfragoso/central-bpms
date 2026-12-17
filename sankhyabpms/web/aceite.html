@@ -16,6 +16,10 @@
   details > summary .fechar-sol { display: none; color: var(--suave); }
   details[open] > summary .previa-sol { display: none; }
   details[open] > summary .fechar-sol { display: inline; }
+  /* 15/12/2026: painel de ajustes */
+  #card-painel th { cursor: default; }
+  #card-painel table { max-width: 560px; }
+  #card-painel tfoot td { font-weight: 700; border-top: 2px solid var(--linha); }
 </style>
 </head>
 <body>
@@ -37,6 +41,11 @@
       <div class="campo c6"><label for="faps">FAPs <span class="ajuda">(opcional, separadas por vírgula)</span></label><input id="faps" placeholder="ex.: 33084, 31934"></div>
     </div>
     <div class="acoes"><button class="btn" id="btn-conferir">Conferir (só leitura)</button></div>
+  </section>
+
+  <section class="card oculto" style="margin-top:14px" id="card-painel">
+    <h2>Painel de ajustes <a href="#" id="painel-historico" style="text-transform:none;letter-spacing:0;font-size:12px" title="Baixa um Excel com todos os ajustes guardados neste computador">Histórico de ajustes (Excel)</a></h2>
+    <div id="painel-consultores"></div>
   </section>
 
   <section class="card" style="margin-top:14px">
@@ -148,6 +157,27 @@
   const sitOS = (r, o) => (o && o.situacao) || r.situacao;
   // linhas da tabela: uma por OS; FAP bloqueada sem OS ainda aparece numa linha só
   const itens = () => linhas.flatMap((r) => r.os.length ? r.os.map((o) => ({ r, o, k: chaveOS(r, o) })) : [{ r, o: null, k: `${r.fap}|` }]);
+
+  // 15/12/2026 (Fragoso): total de ajustes por consultor na última revisão. Os detalhes ficam guardados no PC
+  // (dados/aceite_ajustes_historico.jsonl) e saem em Excel pelo link "Histórico de ajustes".
+  function desenharPainel(totais) {
+    const lista = Object.entries(totais || {}).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "pt-BR"));
+    $("#card-painel").classList.toggle("oculto", !lista.length);
+    $("#painel-consultores").innerHTML = `<table><thead><tr><th>Consultor</th><th class="centro">Total de ajustes</th></tr></thead>
+      <tbody>${lista.map(([nome, n]) => `<tr><td>${esc(nome)}</td><td class="centro">${n}</td></tr>`).join("")}</tbody>
+      <tfoot><tr><td>Total geral</td><td class="centro">${lista.reduce((t, x) => t + x[1], 0)}</td></tr></tfoot></table>`;
+  }
+  $("#painel-historico").onclick = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await get("/api/aceite/ajustes/historico");
+      const bytes = Uint8Array.from(atob(r.conteudo_b64), (c) => c.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+      const a = document.createElement("a");
+      a.href = url; a.download = r.nome; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+    } catch (err) { toast(err.message, "erro"); }
+  };
 
   function desenhar() {
     const { chave, desc } = estadoOrdem();
@@ -447,7 +477,7 @@
   const aoConferir = (t) => {
     travar(false);
     if (t && t.resultado) {
-      linhas = t.resultado.linhas; marcadas.clear(); liberadas = {}; situacaoEnvio = {}; revisoes = {}; aderencias = {}; semReferencia = {}; correcoes = {}; liberadasTexto = {}; revisado = false; desenhar();
+      linhas = t.resultado.linhas; marcadas.clear(); liberadas = {}; situacaoEnvio = {}; revisoes = {}; aderencias = {}; semReferencia = {}; correcoes = {}; liberadasTexto = {}; revisado = false; desenharPainel(null); desenhar();
       // 16/11/2026: verifica os textos de todas as OS, inclusive as bloqueadas (antes só rodava se houvesse pronta).
       if (itens().some((i) => i.o)) iniciarRevisao();
     }
@@ -458,7 +488,7 @@
     BPMS.iniciar("/api/aceite/conferir", { de: $("#de").value, ate: $("#ate").value, faps: $("#faps").value }, el, aoConferir);
   };
 
-  const aoRevisar = (t) => { travar(false); if (t && t.resultado) { revisoes = t.resultado.revisoes; aderencias = t.resultado.aderencias || {}; semReferencia = t.resultado.sem_referencia || {}; correcoes = t.resultado.correcoes || {}; revisado = true; desenhar();
+  const aoRevisar = (t) => { travar(false); if (t && t.resultado) { revisoes = t.resultado.revisoes; aderencias = t.resultado.aderencias || {}; semReferencia = t.resultado.sem_referencia || {}; correcoes = t.resultado.correcoes || {}; revisado = true; desenharPainel(t.resultado.ajustes_por_consultor); desenhar();
     const n = Object.keys(correcoes).length;
     if (n) toast(`⚠ ${n} OS com correção/bug no texto: destacadas em vermelho, com sugestão de texto.`, "erro"); } };
   $("#btn-revisar").onclick = iniciarRevisao;

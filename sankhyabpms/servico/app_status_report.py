@@ -39,11 +39,7 @@ CORES = {"OS": "#3A6FB0", "BONIF_OS": "#3AA552", "PLANILHA": "#C2410C", "PREVIST
 # 26/11/2026 (Fragoso): tarefa "OS Experience" ainda sem OS no OM entra como previsão. Fica fora do total realizado.
 REAL = ("OS", "BONIF_OS", "PLANILHA")
 # Nomes já usados nos relatórios (o resto vem do ClickUp e pode ser corrigido na tela, fica lembrado).
-NOMES_PADRAO = {
-    "JEAN.URBAN": "Jean Urban", "LUCAS.CELESTINO": "Lucas Carvalho", "FELIPE.LOPES": "Felipe Salles Lopes",
-    "IAGO.PROENCA": "Iago Proença", "ADRIANO.ARAUJO": "Adriano Maxwell Vilanova De Araújo",
-    "ELISANGELA.FERREIRA": "Elisangela Ferreira",
-}
+NOMES_PADRAO = {}
 
 
 # ============================================================================ ClickUp (leitura)

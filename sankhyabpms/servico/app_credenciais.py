@@ -1,16 +1,15 @@
 # -*- coding: utf-8 -*-
 """
-Tela Credenciais: senha do Experience guardada no cofre do Windows (05/11/2026, pedido do Fragoso).
+Tela Credenciais (05/11/2026, pedido do Fragoso).
 
-Depois de trocar a senha no Experience, a pessoa grava a nova por esta tela: testa o login uma
-vez e só grava no cofre se o Experience aceitar. A senha nunca vai para log, arquivo ou resposta.
-Esta rota só atende a página servida pelo próprio serviço (ver servidor.py), não o site do GitHub.
+16/12/2026 (Fragoso): o Experience passou para o Sankhya Pass e o login pelo Sankhya ID (senha + código por
+e-mail, de 08/12) foi EXCLUÍDO. A sessão do Experience agora vem da janela do Chrome que a Central mantém
+logada no Sankhya Pass para o OM (om_sessao.OM.sessao_experience), com o mesmo autenticador do OM
+(SK-Pass-Auto, gerado no PC). Backup da versão anterior: app_credenciais.py.bak_20261216.
 
-Aviso de senha expirada: qualquer processo que tente entrar passa por _login_com_aviso, que guarda o
-motivo da recusa em dados/ e limpa o aviso quando um login dá certo. O Experience não informa a
-validade com antecedência: o aviso aparece na primeira recusa.
+O usuário e a senha guardados no cofre continuam valendo para o Sankhya Pass (OM e Experience). A senha nunca
+vai para log, arquivo ou resposta. Esta rota só atende a página servida pelo próprio serviço (ver servidor.py).
 """
-from datetime import datetime
 import sys
 import threading
 import time
@@ -20,27 +19,47 @@ from experience_api import auth as _auth
 from nucleo import ErroUsuario, exigir_confirmacao, gravar_json_dados, ler_json_dados, marcar_uso, rota
 
 SERVICO = "sankhya_experience_sync"
-ESPERA_ENTRE_TENTATIVAS = 60   # repetir login recusado pode bloquear a conta
 _trava = threading.Lock()
-_ultima_recusa = {"quando": 0}
-ARQ_AVISO = "credenciais_aviso.json"
+ARQ_AVISO = "credenciais_aviso.json"   # última falha do login do Experience pelo Pass (sem segredo)
 _login_original = _exp.login
 
 
-def _login_com_aviso(usuario, senha):
-    token = _login_original(usuario, senha)
+def _sessao_pelo_pass():
+    from om_sessao import OM
+    return OM.sessao_experience()
+
+
+_auth.PROVEDOR = _sessao_pelo_pass
+
+
+def _login_com_aviso(usuario=None, senha=None, *args, **kwargs):
+    """Todos os motores entram por aqui (exp.login). Guarda/limpa o aviso da faixa vermelha das telas."""
+    token = _login_original(usuario, senha, *args, **kwargs)
     if token:
         if ler_json_dados(ARQ_AVISO):
             gravar_json_dados(ARQ_AVISO, {})
         return token
     motivo = _auth.ULTIMA_RECUSA.get("mensagem")
-    if motivo:   # sem motivo é falha de rede: não diz nada sobre a senha
-        gravar_json_dados(ARQ_AVISO, {"motivo": motivo, "expirada": "expirad" in motivo.lower(),
-                                      "quando": datetime.now().strftime("%d/%m/%Y %H:%M")})
+    if motivo:
+        gravar_json_dados(ARQ_AVISO, {"motivo": motivo, "pass": True, "quando": time.strftime("%d/%m/%Y %H:%M")})
     return token
 
 
 _exp.login = _login_com_aviso
+
+
+def _limpar_aviso_antigo():
+    """Avisos gravados pelo login antigo (Sankhya ID: senha/código) não valem mais."""
+    a = ler_json_dados(ARQ_AVISO) or {}
+    if a and not a.get("pass"):
+        gravar_json_dados(ARQ_AVISO, {})
+
+
+_limpar_aviso_antigo()
+
+
+def _estado_experience():
+    return {"sessao": _auth.sessao(), "aviso": ler_json_dados(ARQ_AVISO) or None}
 
 
 def _atualizar_em_memoria(usuario, senha):
@@ -57,7 +76,31 @@ def _atualizar_em_memoria(usuario, senha):
 @rota("GET", "/api/credenciais/experience")
 def ver(req):
     import keyring
-    return 200, {"usuario": keyring.get_password(SERVICO, "EXPERIENCE_USER") or "", "aviso": ler_json_dados(ARQ_AVISO) or None}
+    return 200, {"usuario": keyring.get_password(SERVICO, "EXPERIENCE_USER") or "", **_estado_experience()}
+
+
+@rota("POST", "/api/credenciais/experience/conectar")
+def conectar(req):
+    """Busca agora uma sessão nova do Experience pelo Sankhya Pass (botão da tela)."""
+    exigir_confirmacao(req)
+    if not _trava.acquire(blocking=False):
+        raise ErroUsuario("Já há um login do Experience em andamento.")
+    try:
+        token = _login_com_aviso(interativo=True, forcar=bool(req.corpo.get("nova")))
+    finally:
+        _trava.release()
+    if not token:
+        raise ErroUsuario(_auth.ULTIMA_RECUSA.get("mensagem") or "O login do Experience pelo Sankhya Pass não terminou.")
+    marcar_uso("credenciais")
+    return 200, {"ok": True, "mensagem": "Experience conectado pelo Sankhya Pass.", **_estado_experience()}
+
+
+@rota("POST", "/api/credenciais/experience/desconectar")
+def desconectar(req):
+    """Esquece a sessão guardada (não sai do Experience no navegador). O próximo processo busca outra."""
+    exigir_confirmacao(req)
+    _auth.invalidar_token()
+    return 200, {"ok": True, **_estado_experience()}
 
 
 @rota("GET", "/api/credenciais/om")
@@ -87,11 +130,14 @@ def gravar_om(req):
 
 @rota("GET", "/api/credenciais/aviso")
 def aviso(req):
-    return 200, {"aviso": ler_json_dados(ARQ_AVISO) or None}
+    """Faixa das telas. "mfa" mantém o nome antigo que o comum.js já mostra."""
+    a = ler_json_dados(ARQ_AVISO) or None
+    return 200, {"aviso": None, "mfa": {"situacao": "pass", "mensagem": a["motivo"]} if a else None}
 
 
 @rota("POST", "/api/credenciais/experience")
 def gravar(req):
+    """Senha do Sankhya Pass no cofre (vale para OM e Experience). Sem teste: o teste é o próximo login pelo Pass."""
     exigir_confirmacao(req)
     import keyring
     senha = req.corpo.get("senha")
@@ -101,25 +147,35 @@ def gravar(req):
     usuario = keyring.get_password(SERVICO, "EXPERIENCE_USER") or ""
     if "@" not in usuario:
         raise ErroUsuario("Usuário do Experience não encontrado no cofre.")
-    if not _trava.acquire(blocking=False):
-        raise ErroUsuario("Já há um teste de login em andamento.")
-    try:
-        resta = ESPERA_ENTRE_TENTATIVAS - (time.time() - _ultima_recusa["quando"])
-        if resta > 0:
-            raise ErroUsuario(f"Espere {int(resta) + 1}s antes de tentar de novo, para não bloquear a conta.")
-        # Sem passar pelo aviso: uma senha digitada errada aqui não diz nada sobre a que está no cofre.
-        if not _login_original(usuario, senha):
-            _ultima_recusa["quando"] = time.time()
-            motivo = _auth.ULTIMA_RECUSA.get("mensagem") or "sem resposta do Experience"
-            raise ErroUsuario(f"O Experience recusou o teste ({motivo}). Nada foi gravado. Confira se a senha já foi trocada no Experience.")
-        keyring.set_password(SERVICO, "EXPERIENCE_PASS", senha)
-        # Login único (Fragoso, 05/11/2026): a mesma senha vale para o Experience e o OM.
-        if keyring.get_password(SERVICO, "OM_PASS"):
-            keyring.set_password(SERVICO, "OM_PASS", senha)
-        gravar_json_dados("om_login_parado.json", {})
-        _atualizar_em_memoria(usuario, senha)
-        gravar_json_dados(ARQ_AVISO, {})
-        marcar_uso("credenciais")
-    finally:
-        _trava.release()
+    keyring.set_password(SERVICO, "EXPERIENCE_PASS", senha)
+    if keyring.get_password(SERVICO, "OM_PASS"):
+        keyring.set_password(SERVICO, "OM_PASS", senha)
+    gravar_json_dados("om_login_parado.json", {})
+    _atualizar_em_memoria(usuario, senha)
+    marcar_uso("credenciais")
     return 200, {"ok": True, "usuario": usuario, "quando": time.strftime("%d/%m/%Y %H:%M")}
+
+
+@rota("GET", "/api/credenciais/mfa-email")
+def ver_ler_email(req):
+    from om_sessao import ler_email_ligado, lixeira_ligada
+    return 200, {"ler_email": ler_email_ligado(), "lixeira": lixeira_ligada()}
+
+
+@rota("POST", "/api/credenciais/mfa-email")
+def gravar_ler_email(req):
+    """Reserva do Sankhya Pass quando o autenticador do PC não está configurado: ler o código no Gmail."""
+    exigir_confirmacao(req)
+    from om_sessao import ARQ_MFA_CONFIG
+    from om_sessao import lixeira_ligada, ler_email_ligado
+    ligado = bool(req.corpo["ler_email"]) if "ler_email" in req.corpo else ler_email_ligado()
+    lixeira = bool(req.corpo["lixeira"]) if "lixeira" in req.corpo else lixeira_ligada()
+    gravar_json_dados(ARQ_MFA_CONFIG, {"ler_email": ligado, "lixeira": lixeira, "quando": time.strftime("%d/%m/%Y %H:%M")})
+    return 200, {"ler_email": ligado, "lixeira": lixeira}
+
+
+@rota("GET", "/api/credenciais/mfa-email/teste")
+def testar_ler_email(req):
+    """Só leitura: confere se o Gmail abre pela janela do OM e se os e-mails da Sankhya têm código (mascarado)."""
+    from om_sessao import OM
+    return 200, OM.diag_email()

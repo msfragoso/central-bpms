@@ -48,6 +48,9 @@
       <h2>2. Gerar os indicadores</h2>
       <div class="campos">
         <div class="campo c6"><label for="mes">Mês</label><select id="mes"></select></div>
+        <div class="campo c6"><label>Formatos</label>
+          <label style="display:flex;align-items:center;gap:6px;font-weight:normal;margin-top:6px"><input type="checkbox" id="gerar-html"> Gerar também em HTML5 (abre no navegador)</label>
+        </div>
       </div>
       <div class="acoes">
         <button class="btn secundario" id="btn-om" type="button">Conectar ao Sankhya-OM</button>
@@ -142,7 +145,7 @@
   const fim = () => { travar(false); carregar(); };
   $("#btn-gerar").onclick = () => {
     travar(true);
-    BPMS.iniciar("/api/chat-os/gerar", { mes: $("#mes").value }, el, fim);
+    BPMS.iniciar("/api/chat-os/gerar", { mes: $("#mes").value, html: $("#gerar-html").checked }, el, fim);
   };
 
   statusOm();

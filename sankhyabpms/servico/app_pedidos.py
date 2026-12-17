@@ -125,13 +125,26 @@ def _tipo_do_pedido(pedido):
     return {"tipo": tipo or "não informado", "medicao": tipo.split(" ")[0] == "104"}
 
 
+def _descricao_da_fap(token, projeto):
+    """15/12/2026 (Fragoso): coluna "Descrição da FAP" = Objetivo SMART dos Dados do projeto no Experience
+    (Gestão > Dados; GET implantations/{id}/data, chave data.smart). Não usa a Descrição do Termômetro.
+    Falha na leitura não derruba a linha: só fica sem descrição."""
+    try:
+        from app_projetos import Cliente
+        dados = Cliente(token).get(f"implantations/{int(projeto['id'])}/data") or {}
+        texto = dados.get("smart") if isinstance(dados, dict) else ""
+    except Exception:
+        texto = ""
+    return " ".join(str(texto or "").split())
+
+
 def _linha_do_projeto(token, fap, grupo):
     import experience_api as exp
     from clickup_sync.saldo_pedidos import _escolher_pedidos, _fmt, _hhmm_para_minutos, _nome_limpo, _rotulo_pedido
     tarefas = sorted(grupo["tarefas"], key=lambda x: (x["data"][6:], x["data"][3:5], x["data"][:2]))
     horas = sum(x["minutos"] or 0 for x in tarefas)
     sem_periodo = sum(1 for x in tarefas if x["minutos"] is None)
-    base = {"fap": fap, "parceiro": grupo["lista"], "pedidos": [], "negociado": None, "consumido": None, "saldo": None,
+    base = {"fap": fap, "parceiro": grupo["lista"], "descricao": "", "pedidos": [], "negociado": None, "consumido": None, "saldo": None,
             "horas": horas, "sobra": None, "qtd_tarefas": len(tarefas), "sem_periodo": sem_periodo, "observacao": "",
             "tarefas": [{**x, "horas": _fmt(x["minutos"]) if x["minutos"] is not None else "sem período"} for x in tarefas]}
     projeto = exp.find_implantation_by_fap(token, fap)
@@ -139,6 +152,7 @@ def _linha_do_projeto(token, fap, grupo):
         # Não dá para afirmar que falta pedido: a busca também volta vazia em falha de acesso.
         return {**base, "situacao": "CONFERIR", "observacao": "Projeto da FAP não encontrado no Experience."}
     base["parceiro"] = _nome_limpo(projeto.get("company_name") or grupo["lista"])
+    base["descricao"] = _descricao_da_fap(token, projeto)
     pedidos, erro = exp.get_applications_by_implantation(token, projeto["id"])
     if erro:
         return {**base, "situacao": "CONFERIR", "observacao": erro}

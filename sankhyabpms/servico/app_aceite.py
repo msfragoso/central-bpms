@@ -9,7 +9,7 @@ import json
 import os
 from datetime import date, datetime, timedelta
 
-from nucleo import GERENTE, PASTA_DADOS, PASTAS, ErroUsuario, exigir_confirmacao, marcar_uso, periodo_br, rota
+from nucleo import GERENTE, PASTA_DADOS, PASTAS, ErroUsuario, exigir_confirmacao, marcar_uso, periodo_br, rota, tem_mojibake
 
 ESTADO = {"token": None, "resultados": {}, "revisado": False, "sem_referencia": {}, "aderencias": {}, "correcoes": {}}
 
@@ -196,6 +196,11 @@ def conferir(req):
         fora_do_aceite = _sem_aceite_fora(res, info, t.log)
         t.log("Buscando os executantes das OS (só leitura)...")
         _preencher_executantes(token, res, periodo, t.log)
+        # 15/12/2026 (Fragoso): o painel de ajustes mostra o consultor. Sem nome na busca acima, usa o da lista
+        # "Aceite não gerado", que a conferência já leu.
+        nomes = {str(o.get("id")): o.get("person_name") for lista in (info.get("sem_aceite") or {}).values() for o in lista}
+        for o in (o for r in res for o in r["os"] + r["fora_periodo"]):
+            o["_executante"] = o.get("_executante") or nomes.get(str(o.get("id"))) or ""
         t.log("Conferindo início, fim e intervalo de cada OS (só leitura)...")
         _conferir_horarios(token, res, t.log)
         verificar = sum(1 for r in res for o in r["os"] if o.get("_alertas"))
@@ -262,6 +267,14 @@ def revisar_textos(req):
         _revisar_com_ia(t, textos, revisoes, aderencias, sem_referencia, tarefas, indicios)
         correcoes = _alerta_correcao(t, textos, revisoes, indicios)
         ESTADO["correcoes"] = correcoes
+        # 15/12/2026 (Fragoso): os detalhes dos ajustes ficam guardados em dados/; a tela mostra só o total por consultor.
+        totais = None
+        try:
+            import painel_ajustes
+            ajustes, totais = painel_ajustes.montar(ESTADO["resultados"].values(), revisoes, aderencias, correcoes)
+            painel_ajustes.guardar(ajustes, t.log)
+        except Exception as e:   # o painel nunca derruba a revisão
+            t.log(f"Aviso: o painel de ajustes falhou ({e.__class__.__name__}: {e}).")
         ESTADO["sem_referencia"] = sem_referencia
         ESTADO["aderencias"] = aderencias   # 11/11/2026: o título também pode ser ajustado no "Conferir aderência"
         ESTADO["revisado"] = True
@@ -269,10 +282,29 @@ def revisar_textos(req):
         return {"mensagem": f"Revisão concluída: {len(revisoes)} de {len(textos)} texto(s) com ajuste ou ponto a conferir e "
                             f"{len(aderencias)} para conferir a aderência à demanda"
                             + (f", {len(correcoes)} com CORREÇÃO/BUG no texto (destacadas em vermelho)" if correcoes else "") + ". Nada foi gravado.",
-                "resultado": {"revisoes": revisoes, "aderencias": aderencias, "sem_referencia": sem_referencia, "correcoes": correcoes}}
+                "resultado": {"revisoes": revisoes, "aderencias": aderencias, "sem_referencia": sem_referencia, "correcoes": correcoes, "ajustes_por_consultor": totais}}
 
     t = GERENTE.iniciar("aceite_revisar", "Aceite de OS - revisão dos textos", trabalho, pasta=PASTAS["aceite"])
     return 200, {"tarefa": t.id}
+
+
+@rota("GET", "/api/aceite/ajustes/historico")
+def historico_ajustes(req):
+    """Excel do histórico de ajustes guardado em dados/ (a tela baixa a partir do base64)."""
+    import base64
+    import painel_ajustes
+    conteudo, n = painel_ajustes.excel()
+    if not n:
+        raise ErroUsuario("Ainda não há ajustes guardados. O histórico começa no próximo Revisar textos.")
+    return 200, {"nome": f"historico_ajustes_aceite_{datetime.now():%Y%m%d_%H%M}.xlsx", "linhas": n, "conteudo_b64": base64.b64encode(conteudo).decode("ascii")}
+
+
+def _marcar_ajustes(order_id, **op):
+    try:
+        import painel_ajustes
+        painel_ajustes.marcar_gravado(order_id, **op)
+    except ImportError:
+        pass
 
 
 def _aderencias(token, t, revisoes):
@@ -365,6 +397,9 @@ def _revisar_com_ia(t, textos, revisoes, aderencias, sem_referencia, tarefas, in
         t.log("Revisão por IA desligada (sem chave do Gemini no cofre): fica só o corretor local.")
         return
     from concurrent.futures import ThreadPoolExecutor
+    import revisor_texto
+    glossario = revisor_texto.glossario()
+    siglas = glossario["siglas"]
     itens = [(k, sol) for k, sol in textos.items() if (sol or "").strip()]
     t.log(f"Revisando {len(itens)} Solução(ões) com IA (Gemini). O texto, o título e o Detalhamento saem do computador para o Google.")
 
@@ -409,9 +444,22 @@ def _revisar_com_ia(t, textos, revisoes, aderencias, sem_referencia, tarefas, in
                 indicios[k] = res["indicio_bug"].strip()[:300]   # 01/12/2026: alerta de correção/bug
             novo = (res.get("solucao_corrigida") or "").strip()
             original = textos[k]
+            mudancas = [{"de": m.get("de", ""), "para": m.get("para", ""), "motivo": "IA"} for m in res.get("mudancas") or []]
+            # 11/12/2026 (Fragoso): Solução toda em MAIÚSCULAS voltava da IA ainda em maiúsculas. Se a IA não converteu,
+            # a Central converte para formato de frase (mantém siglas e códigos, como o corretor local) e avisa na tela.
+            caixa = revisor_texto.em_caixa_alta(original)
+            if caixa and novo and revisor_texto.em_caixa_alta(novo):
+                novo = revisor_texto.normalizar_caixa(novo, siglas)
+                for m in mudancas:
+                    if m["para"].isupper():
+                        m["para"] = revisor_texto.normalizar_caixa(m["para"], siglas)   # 1ª letra maiúscula (Fragoso, 11/12)
+            # 15/12/2026 (Fragoso): os termos padrão (auxílio/apoio -> atendimento) valem também com a IA ligada,
+            # inclusive quando ela não viu nada a corrigir.
+            novo, trocas = revisor_texto.aplicar_trocas(novo or original, glossario)
+            mudancas += trocas
             if novo and " ".join(novo.split()) != " ".join(original.split()):
-                revisoes[k] = {"original": original, "sugerido": novo, "fonte": "IA", "caixa_alta": False, "conferir": [],
-                               "ajustes": [{"de": m.get("de", ""), "para": m.get("para", ""), "motivo": "IA"} for m in res.get("mudancas") or []]}
+                revisoes[k] = {"original": original, "sugerido": novo, "fonte": "IA", "caixa_alta": caixa, "conferir": [],
+                               "ajustes": mudancas}
                 corrigidos += 1
             elif k in revisoes and (revisoes[k].get("fonte") != "IA"):
                 revisoes.pop(k, None)   # a IA leu e não viu o que corrigir: some o selo do corretor local
@@ -515,6 +563,12 @@ def _atualizar_observacoes(token, r, o, texto):
 CAMPO_DETALHAMENTO_CLICKUP = "e74bba2f-032d-4e2e-8f37-ec19011312c0"
 
 
+def _barrar_acento_quebrado(*textos):
+    """04/12/2026 (Fragoso): nada com acento quebrado ("integraÃ§Ã£o") vai para o ClickUp ou o Experience."""
+    if any(tem_mojibake(t) for t in textos):
+        raise ErroUsuario("O texto tem acentos quebrados (ex.: \"Ã§\" no lugar de \"ç\"). Corrija na caixa ou clique em Conferir de novo. Nada foi gravado.")
+
+
 @rota("POST", "/api/aceite/tarefa/ajustar")
 def ajustar_tarefa(req):
     """Grava no ClickUp o título e o Detalhamento aprovados na tela, tarefa a tarefa. Só muda o que foi alterado."""
@@ -529,6 +583,7 @@ def ajustar_tarefa(req):
     titulo, detalhamento = (req.corpo.get("titulo") or "").strip(), (req.corpo.get("detalhamento") or "").strip()
     if not titulo or len(titulo) > 200 or len(detalhamento) > LIMITE_SOLUCAO:
         raise ErroUsuario("Confira o título (até 200 caracteres) e o Detalhamento.")
+    _barrar_acento_quebrado(titulo, detalhamento)
     url = f"{CLICKUP_API}/task/{a['tarefa']}"
 
     def ler():
@@ -558,6 +613,8 @@ def ajustar_tarefa(req):
     with open(os.path.join(PASTA_DADOS, "tarefa_ajustes.jsonl"), "a", encoding="utf-8") as f:
         f.write(json.dumps({"quando": datetime.now().isoformat(timespec="seconds"), "tarefa": a["tarefa"], "chave": k, "titulo_antes": a["titulo"], "titulo_depois": titulo,
                             "detalhamento_antes": a["detalhamento"], "detalhamento_depois": detalhamento}, ensure_ascii=False) + "\n")
+    if titulo != a["titulo"]:
+        _marcar_ajustes(req.corpo.get("os"), titulo=True)
     ESTADO["sem_referencia"].pop(k, None)
     aderente = None
     if k in (ESTADO.get("aderencias") or {}):
@@ -585,6 +642,7 @@ def gravar_solucao(req):
         raise ErroUsuario(f"O texto precisa ter de 1 a {LIMITE_SOLUCAO} caracteres.")
     if texto == original.strip():
         raise ErroUsuario("O texto não mudou.")
+    _barrar_acento_quebrado(texto)
     r, o = _localizar_os(req.corpo.get("fap"), req.corpo.get("os"))
     import requests
     from experience_api.orders import extrair_solucao, get_order_tasks
@@ -619,6 +677,7 @@ def gravar_solucao(req):
         ESTADO["correcoes"][k]["restam"] = alerta_correcao.achar(ESTADO["correcoes"][k]["sugerido"])
     else:
         ESTADO["correcoes"].pop(k, None)
+    _marcar_ajustes(o["id"], ainda_tem_correcao=bool(correcao))
     marcar_uso("aceite")
     return 200, {"solucao": agora, "clickup_ok": clickup_ok, "correcao": ESTADO["correcoes"].get(k), "mensagem": f"Solução da OS {o.get('numos_sankhya')} corrigida no Experience. {clickup_msg}. Nenhum aceite foi gerado."}
 

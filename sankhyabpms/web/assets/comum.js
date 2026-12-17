@@ -3,7 +3,7 @@
 
 const BPMS = (() => {
   // Versão da Central (mesma do CHANGELOG.md e da tag vX.Y.Z no GitHub) -- atualizar a cada publicação.
-  const VERSAO = "1.25.1";
+  const VERSAO = "1.29.0";
   const TELAS = [
     { id: "inicio", href: "index.html", rotulo: "Início" },
     { id: "lancar", href: "lancar.html", rotulo: "Lançar ClickUp" },
@@ -110,7 +110,16 @@ const BPMS = (() => {
 
   async function verificarCredencial(topo) {
     let a;
-    try { a = (await get("/api/credenciais/aviso")).aviso; } catch (e) { return; }
+    let mfa;
+    try { const r = await get("/api/credenciais/aviso"); a = r.aviso; mfa = r.mfa; } catch (e) { return; }
+    const linkCred = location.pathname.endsWith("credenciais.html") ? "" : ` <a class="btn pequeno" href="credenciais.html">Abrir Credenciais</a>`;
+    if (mfa) {   // 08/12/2026: código de verificação do Sankhya ID pendente ou limite de códigos
+      const b = document.createElement("div");
+      b.className = "barra-credencial mfa";
+      b.setAttribute("role", "alert");
+      b.innerHTML = `<span>🔑 ${esc(mfa.mensagem)} Os processos que entram no Experience estão parados.</span>` + linkCred;
+      topo.append(b);
+    }
     if (!a) return;
     const barra = document.createElement("div");
     barra.className = "barra-credencial";

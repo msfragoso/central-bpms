@@ -32,7 +32,8 @@ def executantes():
 # 23/11/2026 (Fragoso): Marcelo liberado na Conferência de OS. O CODUSU dele no OM não estava
 # na lista acima e não é conhecido aqui, então entra pelo nome de usuário (NOMEUSU, padrão
 # NOME.SOBRENOME). Dá para trocar em config.json, chave "om_executantes_nomes" (padrões LIKE).
-EXECUTANTES_NOMES_PADRAO = ["MARCELO%FRAGOSO%"]
+# 07/12/2026 (Fragoso): Filipe Capulo liberado na Conferência de OS, pelo mesmo caminho.
+EXECUTANTES_NOMES_PADRAO = ["MARCELO%FRAGOSO%", "FILIPE%CAPULO%"]
 # 01/12/2026 (Fragoso, caso João Pedro Teixeira): além da lista fixa, a conferência passa os
 # responsáveis do ClickUp do período (conferencia_os/consultores_auto.py). Cada um é buscado
 # pelo e-mail Sankhya (TSIUSU.EMAIL) e pelo usuário provável (parte antes do @ / NOME.SOBRENOME).
@@ -219,7 +220,7 @@ def _montar_df(linhas, i, total, log):
             "Solução": l[i["SOLUCAO"]],
         })
     if excluidas:
-        log(f"  {excluidas} OS de pessoas excluídas (Elson/Capulo) ignoradas.")
+        log(f"  {excluidas} OS de pessoas excluídas (Elson) ignoradas.")
     colunas = ["Dt execução", "Núm. OS", "Sub-OS", "Nome (Executante)", "Número Unico FAP",
                "Nome Parceiro (Parceiro)", "Cód. Parceiro", "Tempo gasto", "Hora Inicial", "Hora Final", "Intervalo",
                "Nro.único do pedido", "Solução"]

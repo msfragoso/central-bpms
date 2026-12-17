@@ -120,6 +120,34 @@ def _os_origem_whatsapp(ini, fim, log):
         return None
 
 
+def _tarefas_atendente_clickup(m, ini, fim, log):
+    """07/12/2026 (Fragoso): tarefas do Adriano no ClickUp (espaço PMO BP-MS) no período, todos os apontamentos,
+    para o comparativo WhatsApp x OS achar tarefa de outro apontamento onde não há OS. Só leitura; None se falhar."""
+    uid = getattr(m, "CLICKUP_ID_COMPARATIVO", "")
+    if not uid:
+        return None
+    try:
+        import clickup_visao as V
+        from clickup_sync.config import CLICKUP_API, CLICKUP_HEADERS
+        space_id = V._filtros_da_visao(CLICKUP_API, CLICKUP_HEADERS)[0]
+        team = V._get(f"{CLICKUP_API}/team", CLICKUP_HEADERS)["teams"][0]["id"]
+        params = {"space_ids[]": space_id, "subtasks": "true", "include_closed": "true", "assignees[]": uid,
+                  "due_date_gt": V._ms(ini) - 1, "due_date_lt": V._ms(fim, fim=True)}
+        tarefas, pagina = [], 0
+        while True:
+            params["page"] = pagina
+            lote = V._get(f"{CLICKUP_API}/team/{team}/task", CLICKUP_HEADERS, params).get("tasks", [])
+            tarefas.extend(lote)
+            if len(lote) < 100:
+                break
+            pagina += 1
+        log(f"ClickUp: {len(tarefas)} tarefa(s) do {m.ATENDENTE_COMPARATIVO.split()[0]} no período.")
+        return m.resumir_tarefas_clickup(tarefas, V._texto_cf, V._data_ms)
+    except Exception as e:  # sem o ClickUp o relatório sai com o aviso "ClickUp não consultado"
+        log(f"⚠ Não foi possível ler as tarefas no ClickUp ({e}). O quadro do comparativo sai sem essa verificação.")
+        return None
+
+
 @rota("POST", "/api/chat-os/gerar")
 def gerar(req):
     mes_txt = str(req.corpo.get("mes") or "")
@@ -130,6 +158,7 @@ def gerar(req):
     if OM.estado != "conectado":
         raise ErroUsuario("Conecte ao Sankhya-OM antes e faça o login na janela que abrir.")
     mes = pd.Period(mes_txt, "M")
+    com_html = bool(req.corpo.get("html"))  # 07/12/2026 (Fragoso): opção de guardar também o HTML5
 
     def trabalho(t):
         import app_om
@@ -138,13 +167,16 @@ def gerar(req):
         ini, fim = mes.start_time.date() - folga, mes.end_time.date() + folga
         om_df, _ = app_om.buscar_os(ini, fim, t.log)
         os_wa = _os_origem_whatsapp(ini, fim, t.log)
+        tarefas_cu = _tarefas_atendente_clickup(m, mes.start_time.date(), mes.end_time.date(), t.log)
         t.log("Cruzando os atendimentos com as OS...")
         hist = _historico()
-        ind, pdf, xlsx = m.gerar(csvs[mes_txt][0], om_df, mes, PASTA_SAIDA, historico=hist, log=t.log, pasta_mensagens=PASTA_MENSAGENS, os_whatsapp=os_wa)
+        ind, pdf, xlsx = m.gerar(csvs[mes_txt][0], om_df, mes, PASTA_SAIDA, historico=hist, log=t.log, pasta_mensagens=PASTA_MENSAGENS, os_whatsapp=os_wa, manter_html=com_html, tarefas_clickup=tarefas_cu)
         hist[mes_txt] = ind
         gravar_json_dados(ARQ_HISTORICO, hist)
         t.adicionar_arquivo("Relatório (PDF)", pdf)
         t.adicionar_arquivo("Planilha de conferência (Excel)", xlsx)
+        if com_html and os.path.exists(os.path.splitext(pdf)[0] + ".html"):
+            t.adicionar_arquivo("Relatório (HTML5)", os.path.splitext(pdf)[0] + ".html")
         marcar_uso("chat_os")
         msg = (f"{ind['rotulo'].capitalize()}: conversão do tempo de atendimento em OS entre {round(ind['pct_com_os'] * 100)}% (comprovada) "
                f"e {round(ind.get('pct_possivel', ind['pct_com_os']) * 100)}% (possível).")

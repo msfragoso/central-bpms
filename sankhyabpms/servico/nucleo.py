@@ -14,6 +14,7 @@ Núcleo do serviço local da Central BP-MS (HTML5).
 """
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -430,3 +431,44 @@ def exigir_confirmacao(req):
 
 def agora_txt():
     return time.strftime("%d/%m/%Y %H:%M:%S")
+
+
+# 04/12/2026 (Fragoso): acentos quebrados ("integraÃ§Ã£o") na sugestão da IA. Causa: o streaming do Gemini vem como
+# text/event-stream sem charset e o requests lia como ISO-8859-1. Corrigido na leitura (ia_revisao/app_ias); estas
+# funções desfazem o que ainda chegar quebrado e servem de trava antes de gravar no ClickUp/Experience.
+_MOJI_CONT = "\u0080-\u00bf\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192\u02c6\u02dc\u2013\u2014\u2018-\u201a\u201c-\u201e\u2020-\u2022\u2026\u2030\u2039\u203a\u20ac\u2122"   # 2º/3º byte do UTF-8 lido como cp1252
+_MOJI_RE = re.compile(f"[\u00c2-\u00f4][{_MOJI_CONT}]{{1,3}}")
+
+
+def _moji_bytes(trecho):
+    saida = bytearray()
+    for ch in trecho:
+        try:
+            saida += ch.encode("cp1252")
+        except UnicodeEncodeError:
+            saida += ch.encode("latin-1")   # 0x81, 0x8d, 0x8f, 0x90, 0x9d não existem no cp1252
+    return bytes(saida)
+
+
+def _moji_desfaz(m):
+    try:
+        novo = _moji_bytes(m.group(0)).decode("utf-8")
+    except (UnicodeEncodeError, UnicodeDecodeError):
+        return m.group(0)
+    # só aceita o que vira acento/pontuação comum (evita mexer em texto certo como "RÉ°")
+    return novo if all("\u0080" <= c <= "\u017f" or "\u2010" <= c <= "\u20ac" or c == "\u2122" for c in novo) else m.group(0)
+
+
+def corrigir_mojibake(texto):
+    if not isinstance(texto, str):
+        return texto
+    for _ in range(3):
+        novo = _MOJI_RE.sub(_moji_desfaz, texto)
+        if novo == texto:
+            break
+        texto = novo
+    return texto
+
+
+def tem_mojibake(texto):
+    return isinstance(texto, str) and corrigir_mojibake(texto) != texto

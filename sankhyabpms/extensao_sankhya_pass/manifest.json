@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "Central BP-MS: código do Sankhya Pass",
+  "version": "1.0.0",
+  "description": "No login do Sankhya Pass, preenche o código de verificação quando você marca o autenticador do PC.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA17nZAyytvHUekGQQ3yhQP1mj3FXVkZhhSNE5pOSAIYOQmt1bg5tC8BA14zsXUxBre3OcV5DcMREJpGcAL5Nd1XYTwX4dmoCCNFZjGzjaYuW2uSigfut996MB+T5wHkCAgXZZC1wEmbAOMEIwnXFlg9M5Vc+07/ay/63se/oNSkjPGcXRDqTWeH8X+P6RN2y3wRUyvyPlrNs7HDINvn20ntmUzVv2TSDbh9/moAUmcHfImIk6zmhE2waBglfo7VVT5fdG0hyl/dgMDOWikSxiz/noKgNP595TmaJ2dKshY2EGmAPoRC2dhQ38vBv52Zidv9wgP7D4dd/BepS3r1+JCQIDAQAB",
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "background": {
+    "service_worker": "fundo.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://pass.snk.services/*"
+      ],
+      "js": [
+        "pagina.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

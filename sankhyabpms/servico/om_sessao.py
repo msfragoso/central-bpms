@@ -26,6 +26,7 @@ from urllib.parse import parse_qs, urlparse
 from nucleo import dados_arquivo, gravar_json_dados, ler_json_dados
 
 URL_OM = "https://skw.sankhya.com.br/mge/"
+URL_EXPERIENCE = "https://experience.sankhya.com.br/"   # 16/12/2026: login pelo Sankhya Pass (sessao_experience)
 SERVICO = "https://skw.sankhya.com.br/mge/service.sbr"
 PERFIL = dados_arquivo("om_perfil")
 ARQ_LOGIN_PARADO = "om_login_parado.json"
@@ -93,6 +94,19 @@ def credenciais_om():
         return None
     senha = keyring.get_password(COFRE, "OM_PASS") or keyring.get_password(COFRE, "EXPERIENCE_PASS") or ""
     return (usuario, senha) if senha else None
+
+
+ARQ_MFA_CONFIG = "credenciais_mfa.json"
+
+
+def ler_email_ligado():
+    """08/12/2026 (Fragoso): ler o código de verificação no Gmail sozinho. Ligado por padrão (pedido dele)."""
+    return (ler_json_dados(ARQ_MFA_CONFIG) or {}).get("ler_email", True)
+
+
+def lixeira_ligada():
+    """14/12/2026 (Fragoso): depois de usar o código, mandar o e-mail para a lixeira. Ligado por padrão (pedido dele)."""
+    return (ler_json_dados(ARQ_MFA_CONFIG) or {}).get("lixeira", True)
 
 
 class _Om:
@@ -423,48 +437,300 @@ class _Om:
         if not cred:
             return
         try:
-            campo_usuario = pagina.locator("input#user:visible")
+            # 07/12/2026 (Fragoso): o login passou para o Sankhya Pass (pass.snk.services, tela "Sankhya Finance"),
+            # em duas etapas: e-mail (input#email-input) + botão "Próximo" (#kc-login), depois a senha.
+            # Mantém a tela antiga (input#user + "Prosseguir") funcionando.
+            campo_usuario = pagina.locator("input#user:visible, input#email-input:visible, "
+                                           "form#kc-form-login input[name=username]:visible").first
             campo_senha = pagina.locator("input[type=password]:visible").first
-            # Só o botão "Prosseguir" do formulário: nunca o "Entrar com Sankhya Pass" nem os das telas de código,
+            # Só o botão de envio do formulário de login: nunca o "Entrar com Sankhya Pass" nem os das telas de código,
             # que têm outra estrutura (account-button) e continuam sendo com o usuário.
-            botao_prosseguir = pagina.locator("button[type=submit]:visible", has_text="Prosseguir").first
+            botao_prosseguir = pagina.locator(
+                "form#kc-form-login button#kc-login:visible, form#kc-form-login input#kc-login:visible, "
+                "button[type=submit]:visible:has-text('Prosseguir'), button[type=submit]:visible:has-text('Próximo')").first
             try:
                 # 09/11/2026 (Fragoso, "Prosseguir" sem clique): na tela de senha existe um input#user ESCONDIDO (para o
                 # gerenciador de senhas); sem o :visible, a espera travava nele e o login nunca seguia.
                 campo_usuario.or_(campo_senha).first.wait_for(state="visible", timeout=ESPERA_TELA_LOGIN_MS)
             except Exception:
+                if "accounts.google.com" in (pagina.url or ""):
+                    return self._login_google(pagina, cred[0])   # 07/12/2026: já abriu direto na escolha de conta do Google
                 self._log_login(f"tela de login não apareceu em {ESPERA_TELA_LOGIN_MS // 1000}s (url: {(pagina.url or '')[:80]})")
                 return   # sem tela de login: já está logado ou a página mudou; segue pelo fluxo normal
             self.mensagem = "Entrando no Sankhya-OM com o usuário do cofre..."
             if campo_usuario.is_visible():
                 campo_usuario.fill(cred[0])
-                botao_prosseguir.click()
-                try:
-                    campo_senha.wait_for(state="visible", timeout=15000)
-                except Exception:
+                botao_prosseguir.click(timeout=15000)
+                self._log_login("usuário preenchido e Próximo/Prosseguir clicado")
+                # 07/12/2026 (Fragoso): no Sankhya Pass, e-mail @sankhya.com.br vai para o login do Google
+                # ("Escolha uma conta"). Aí a Central só clica na conta do cofre; senha/2FA do Google ficam com o usuário.
+                limite_etapa = time.time() + 20
+                while time.time() < limite_etapa:
+                    if "accounts.google.com" in (pagina.url or ""):
+                        return self._login_google(pagina, cred[0])
+                    if campo_senha.count() and campo_senha.is_visible():
+                        break
+                    pagina.wait_for_timeout(500)
+                else:
                     return self._parar_login("o OM não pediu a senha depois do usuário.")
             elif pagina.get_by_text(cred[0]).count() == 0:
                 # O OM lembra o último usuário e já abre na senha: só segue se for o mesmo do cofre.
                 return self._parar_login("a tela de senha é de outro usuário.")
             outros = [c for c in pagina.locator("input:visible").all()
                       if (c.get_attribute("type") or "text").lower() not in ("password", "hidden", "checkbox")
-                      and c.get_attribute("id") != "user"]
+                      and c.get_attribute("id") not in ("user", "email-input")
+                      and c.get_attribute("name") != "username"
+                      and c.get_attribute("readonly") is None and c.get_attribute("disabled") is None]
             if outros:
                 return self._parar_login("o OM pediu mais um dado junto com a senha.")
             campo_senha.fill(cred[1])
-            botao_prosseguir.click()
-            self._log_login("senha preenchida e Prosseguir clicado")
+            botao_prosseguir.click(timeout=15000)
+            self._log_login("senha preenchida e botão de envio clicado")
             limite = time.time() + 30
             while time.time() < limite and not self.sessao:
                 pagina.wait_for_timeout(500)
                 if not self.sessao:
                     self._sessao_pelas_telas()
+                if not self.sessao and self._codigo_sankhya_pass(pagina):
+                    limite = max(limite, time.time() + 30)
             if not self.sessao:
                 return self._parar_login("o login não terminou. Pode ser senha recusada, código ou troca de senha.")
             self.mensagem = "Conectado ao Sankhya-OM."
         except Exception as e:
             self._log_login(f"erro no login automático: {e.__class__.__name__}")
             self._parar_login("a página do OM não seguiu o caminho esperado.")
+
+    def _login_google(self, pagina, email):
+        """
+        07/12/2026 (Fragoso): Sankhya Pass -> "Fazer login com o Google" -> "Escolha uma conta".
+        Clica só na conta igual à do cofre. Se o Google pedir senha, código ou confirmação, NÃO digita nada:
+        deixa a janela na frente para o usuário terminar (sem marcar login parado, porque não houve recusa).
+        """
+        self._log_login("Sankhya Pass mandou para o login do Google")
+        email_l = email.strip().lower()
+        try:
+            conta = pagina.locator(f'[data-identifier="{email_l}" i]:visible, [data-email="{email_l}" i]:visible').first
+            try:
+                conta.wait_for(state="visible", timeout=15000)
+            except Exception:
+                conta = pagina.get_by_text(email_l, exact=True).first
+                if not (conta.count() and conta.is_visible()):
+                    self._log_login("Google: conta do cofre não apareceu na lista")
+                    self.mensagem = "O Google pediu a conta. Escolha sua conta na janela do Sankhya-OM."
+                    return
+            conta.click(timeout=10000)
+            self._log_login("Google: conta do cofre clicada")
+            limite = time.time() + 45
+            while time.time() < limite and not self.sessao:
+                pagina.wait_for_timeout(500)
+                url = pagina.url or ""
+                if "accounts.google.com" in url and pagina.locator("input[type=password]:visible, input[type=tel]:visible").count():
+                    self._log_login("Google pediu senha/código: login fica com o usuário")
+                    self.mensagem = "O Google pediu senha ou código. Termine o login na janela do Sankhya-OM."
+                    return
+                if not self.sessao and "skw.sankhya.com.br" in url:
+                    self._sessao_pelas_telas()
+                if not self.sessao and self._codigo_sankhya_pass(pagina):
+                    limite = max(limite, time.time() + 30)   # depois do código, espera o OM abrir
+            if self.sessao:
+                self.mensagem = "Conectado ao Sankhya-OM."
+                self._log_login("Google: login concluído")
+            else:
+                self._log_login(f"Google: login não terminou em 45s (url: {(pagina.url or '')[:80]})")
+                self.mensagem = "O login pelo Google não terminou. Continue na janela do Sankhya-OM."
+        except Exception as e:
+            self._log_login(f"Google: erro {e.__class__.__name__}")
+            self.mensagem = "O login pelo Google não seguiu o caminho esperado. Continue na janela do Sankhya-OM."
+
+    def _codigo_sankhya_pass(self, pagina):
+        """
+        08/12/2026 (Fragoso): tela "Digite o código de verificação" do Sankhya Pass. Se a leitura do e-mail
+        estiver ligada (tela Credenciais), busca o código no Gmail e digita UMA vez por tela. Devolve True se
+        digitou. Código recusado ou não encontrado: a janela fica com o usuário, sem nova tentativa.
+        """
+        try:
+            if "pass.snk.services" not in (pagina.url or ""):
+                return False
+            if not pagina.get_by_text(re.compile(r"c[óo]digo de verifica", re.I)).count():
+                return False
+            campo = pagina.locator("input:visible:not([type=hidden]):not([type=radio]):not([type=checkbox])").first
+            if not campo.count():
+                return False
+            # 11/12/2026: uma tentativa por login, não por URL. A cada código errado o Sankhya Pass troca a URL
+            # da tela, e a regra antiga digitava duas vezes; códigos errados seguidos bloqueiam a conta (10/12).
+            if time.time() - getattr(self, "_codigo_pass_quando", 0) < 180:
+                return False
+            if pagina.get_by_text(re.compile(r"inv[áa]lido", re.I)).count():
+                self._log_login("Sankhya Pass recusou o código: sem nova tentativa, fica com o usuário")
+                self.mensagem = "O Sankhya Pass recusou o código. Termine o login na janela do Sankhya-OM."
+                self._codigo_pass_quando = time.time()
+                return False
+            self._codigo_pass_quando = time.time()
+            # 10/12/2026 (Fragoso): o código passou a vir do autenticador (TOTP). Com a chave no cofre
+            # (Configurar_Autenticador_OM.bat), a Central gera o código no PC e digita UMA vez por tela.
+            import totp
+            if totp.configurado():
+                cod = totp.codigo_atual()
+                if cod:
+                    # Com mais de um autenticador na conta, a tela mostra um botão de rádio por nome (ex.:
+                    # "Note Brave" / "Note Chrome") e só aceita o código do marcado: marca o que está no cofre.
+                    nome = totp.nome_dispositivo()
+                    radios = pagina.locator("input[type=radio]:visible")
+                    if radios.count() > 1:
+                        if not nome:
+                            self._log_login("Sankhya Pass: vários autenticadores e nenhum nome no cofre, fica com o usuário")
+                            self.mensagem = ("O Sankhya Pass tem mais de um autenticador. Rode o "
+                                             "Configurar_Autenticador_OM.bat e informe o nome do autenticador do PC.")
+                            return False
+                        alvo = pagina.get_by_label(nome, exact=True)
+                        if not alvo.count():
+                            alvo = pagina.locator("label", has_text=nome).first
+                        if not alvo.count():
+                            self._log_login("Sankhya Pass: autenticador do cofre não aparece na tela, fica com o usuário")
+                            self.mensagem = f"O autenticador \"{nome}\" não aparece no Sankhya Pass. Termine o login na janela do OM."
+                            return False
+                        alvo.first.check() if alvo.first.evaluate("e => e.tagName") == "INPUT" else alvo.first.click()
+                        self._log_login(f"Sankhya Pass: autenticador {nome} marcado")
+                        cod = totp.codigo_atual()
+                    self._log_login("Sankhya Pass pediu o código: gerado pelo autenticador do PC")
+                    campo.fill(cod)
+                    botao = pagina.locator("button[type=submit]:visible, input[type=submit]:visible").first
+                    if botao.count():
+                        botao.click(timeout=10000)
+                    else:
+                        campo.press("Enter")
+                    self.mensagem = "Código do autenticador digitado. Entrando no Sankhya-OM..."
+                    return True
+            if not ler_email_ligado():
+                self._log_login("Sankhya Pass pediu o código: leitura do e-mail desligada, fica com o usuário")
+                self.mensagem = "O Sankhya-OM pediu o código de verificação. Digite o código na janela do OM."
+                return False
+            self._log_login("Sankhya Pass pediu o código de verificação: lendo o e-mail")
+            self.mensagem = "Buscando o código de verificação no seu e-mail..."
+            cod = self._ler_codigo(time.time() - 120, espera=90)
+            if not cod:
+                self.mensagem = "Não achei o código no e-mail. Digite o código na janela do Sankhya-OM."
+                return False
+            campo.fill(cod)
+            botao = pagina.locator("button[type=submit]:visible, input[type=submit]:visible").first
+            if botao.count():
+                botao.click(timeout=10000)
+            else:
+                campo.press("Enter")
+            self._log_login("Sankhya Pass: código do e-mail digitado")
+            self.mensagem = "Código digitado. Entrando no Sankhya-OM..."
+            self._lixeira_codigo(cod)   # código já usado: o e-mail vai para a lixeira (dá para recuperar por 30 dias)
+            return True
+        except Exception as e:
+            self._log_login(f"Sankhya Pass: erro no código {e.__class__.__name__}")
+            return False
+
+    # ---------------------------------------------------------------- Experience pelo Sankhya Pass
+    def sessao_experience(self, espera=240):
+        """
+        16/12/2026 (Fragoso): o Experience passou para o Sankhya Pass. Abre o Experience numa aba desta mesma
+        janela (já logada no Pass para o OM), deixa o próprio site trocar o código do Pass pela sessão e lê a
+        sessão (sessionStorage "xp_sessao"). Se o Pass pedir e-mail, Google ou código do autenticador, segue o
+        caminho do login do OM; o que só a pessoa pode fazer (senha/2FA do Google) fica na janela, que vem
+        para a frente. Devolve a sessão; se não terminar, RuntimeError com o motivo. Nunca registra a sessão.
+        """
+        def fazer():
+            self._abrir()
+            try:
+                pagina = self._ctx.new_page()
+            except Exception as e:
+                # 16/12/2026: depois do Reiniciar_Servico o Chrome antigo pode ter sido fechado e o contexto
+                # guardado está morto (TargetClosedError). Abre de novo uma vez.
+                self._log_login(f"Experience: janela do Chrome fechada ({e.__class__.__name__}), abrindo de novo")
+                self._ctx = None
+                self._abrir()
+                pagina = self._ctx.new_page()
+            try:
+                return self._pass_experience(pagina, espera)
+            finally:
+                try:
+                    pagina.close()
+                except Exception:
+                    pass
+        return self._executar(fazer, timeout=espera + 120)
+
+    def _pass_experience(self, pagina, espera):
+        self._log_login("Experience: buscando sessão pelo Sankhya Pass")
+        pagina.goto(URL_EXPERIENCE, wait_until="domcontentloaded", timeout=60000)
+        try:
+            cred = credenciais_om()
+        except Exception:
+            cred = None
+        parado = bool(ler_json_dados(ARQ_LOGIN_PARADO))
+        feito = set()
+        inicio = time.time()
+        mostrou = False
+        precisa_pessoa = False
+        while time.time() - inicio < espera:
+            url = pagina.url or ""
+            if url.startswith("https://experience.sankhya.com.br") and "/auth/" not in url:
+                try:
+                    tok = pagina.evaluate("() => window.sessionStorage.getItem('xp_sessao')")
+                except Exception:
+                    tok = None
+                if tok:
+                    self._log_login(f"Experience: sessão obtida em {int(time.time() - inicio)}s")
+                    if self._consulta_pronta():
+                        if mostrou:
+                            self._ocultar_janela()
+                    elif (self._ctx.pages[0].url or "about:blank") == "about:blank":
+                        self._janela("minimized")   # janela aberta só para o Experience: sai da frente
+                    return tok
+            elif "pass.snk.services" in url and cred:
+                email = pagina.locator("input#email-input:visible, form#kc-form-login input[name=username]:visible").first
+                senha = pagina.locator("input[type=password]:visible").first
+                botao = pagina.locator("form#kc-form-login button#kc-login:visible, form#kc-form-login input#kc-login:visible").first
+                if "email" not in feito and email.count() and botao.count():
+                    email.fill(cred[0])
+                    botao.click(timeout=15000)
+                    feito.add("email")
+                    self._log_login("Experience: Pass pediu o e-mail, preenchido e Próximo clicado")
+                elif "senha" not in feito and senha.count() and botao.count():
+                    if parado:
+                        precisa_pessoa = True
+                        self.mensagem = "Login automático parado desde a última recusa. Termine o login do Experience na janela."
+                    else:
+                        senha.fill(cred[1])
+                        botao.click(timeout=15000)
+                        feito.add("senha")
+                        self._log_login("Experience: Pass pediu a senha, preenchida e enviada")
+                elif self._codigo_sankhya_pass(pagina):
+                    feito.add("codigo")
+                    self._log_login("Experience: código do autenticador digitado no Pass")
+            elif "accounts.google.com" in url:
+                if pagina.locator("input[type=password]:visible, input[type=tel]:visible").count():
+                    precisa_pessoa = True
+                    self.mensagem = "O Google pediu senha ou código. Termine o login do Experience na janela do Chrome da Central."
+                elif "google" not in feito and cred:
+                    # 16/12/2026: na tela "Escolha uma conta" o [data-identifier] nem sempre está visível;
+                    # cai para o texto do e-mail, como no login do OM.
+                    email_l = cred[0].strip().lower()
+                    conta = pagina.locator(f'[data-identifier="{email_l}" i]:visible, [data-email="{email_l}" i]:visible').first
+                    if not conta.count():
+                        conta = pagina.get_by_text(re.compile(rf"^\s*{re.escape(email_l)}\s*$", re.I)).first
+                    if conta.count() and conta.is_visible():
+                        conta.click(timeout=10000)
+                        feito.add("google")
+                        self._log_login("Experience: Google, conta do cofre clicada")
+            if not mostrou and (precisa_pessoa or time.time() - inicio > 45):
+                mostrou = True
+                self._janela("normal")
+                try:
+                    pagina.bring_to_front()
+                except Exception:
+                    pass
+                if not precisa_pessoa:
+                    self.mensagem = "O login do Experience pelo Sankhya Pass está demorando. Confira a janela do Chrome da Central."
+                self._log_login(f"Experience: janela mostrada para o usuário (url: {url[:80]})")
+            pagina.wait_for_timeout(700)
+        self._log_login(f"Experience: login não terminou em {espera}s (url: {(pagina.url or '')[:80]})")
+        raise RuntimeError(f"O login do Experience pelo Sankhya Pass não terminou em {espera // 60} min. "
+                           "Termine o login na janela do Chrome da Central (a mesma do OM) e tente de novo.")
 
     def ocultar(self):
         """Oculta de novo a janela que o usuário pediu para ver."""
@@ -836,6 +1102,227 @@ class _Om:
         return {"estado": self.estado, "mensagem": self.mensagem, "consulta_pronta": pronta,
                 "janela_oculta": self.janela_oculta,
                 "desde": time.strftime("%d/%m %H:%M", time.localtime(self.sessao["quando"])) if self.sessao else None}
+
+
+    # ---------------------------------------------------------------- código por e-mail (08/12/2026)
+    # Fragoso, 08/12/2026: o Sankhya ID (Experience) e o Sankhya Pass (OM) pedem código por e-mail. A pedido
+    # dele, a Central lê o código no Gmail corporativo usando a sessão do Google que já existe no perfil desta
+    # janela (feed Atom do Gmail: só os não lidos da caixa de entrada; nada é marcado, movido ou apagado).
+    # O código nunca vai para log. Cada código é usado uma vez só.
+    _codigos_usados = set()
+
+    def _feed_gmail(self, email):
+        import xml.etree.ElementTree as ET
+        ns = {"a": "http://purl.org/atom/ns#"}
+        # 14/12/2026: pelo ctx.request (fora do navegador) o feed nunca abriu: o Google prende a sessão ao
+        # navegador (cookies "Device Bound Sessions"). Agora abre o feed numa aba de verdade, escondida junto
+        # com a janela do OM, e fecha a aba em seguida. O motivo de cada falha fica em self.feed_motivos.
+        self.feed_motivos = []
+        aba = None
+        try:
+            aba = self._ctx.new_page()
+            for u in range(4):
+                url = f"https://mail.google.com/mail/u/{u}/feed/atom"
+                try:
+                    resp = aba.goto(url, wait_until="load", timeout=20000)
+                    corpo = resp.body() if resp else b""
+                    status = resp.status if resp else 0
+                    tipo = (resp.headers.get("content-type", "") if resp else "")
+                except Exception as e:
+                    self.feed_motivos.append(f"u/{u}: erro {e.__class__.__name__}")
+                    continue
+                if status != 200 or b"<feed" not in corpo[:500]:
+                    self.feed_motivos.append(f"u/{u}: HTTP {status}, {tipo.split(';')[0] or 'sem tipo'}, "
+                                             f"foi para {urlparse(aba.url or '').netloc}{urlparse(aba.url or '').path[:40]}")
+                    continue
+                try:
+                    raiz = ET.fromstring(corpo)
+                except ET.ParseError:
+                    self.feed_motivos.append(f"u/{u}: feed ilegível")
+                    continue
+                titulo = (raiz.findtext("a:title", "", ns) or "").lower()
+                if email and email.lower() not in titulo:
+                    self.feed_motivos.append(f"u/{u}: é de outra conta")
+                    continue
+                break
+            else:
+                return None
+        finally:
+            try:
+                if aba:
+                    aba.close()
+            except Exception:
+                pass
+        itens = []
+        for e in raiz.findall("a:entry", ns):
+            itens.append({"assunto": e.findtext("a:title", "", ns) or "", "resumo": e.findtext("a:summary", "", ns) or "",
+                          "quando": e.findtext("a:issued", "", ns) or e.findtext("a:modified", "", ns) or "",
+                          "de": (e.findtext("a:author/a:name", "", ns) or "") + " <" + (e.findtext("a:author/a:email", "", ns) or "") + ">"})
+        return {"conta": u, "itens": itens}
+
+    _JS_GMAIL = r"""() => Array.from(document.querySelectorAll('tr.zA')).slice(0, 8).map(tr => ({
+        assunto: (tr.querySelector('span.bog') || {}).innerText || '',
+        resumo: (tr.querySelector('span.y2') || {}).innerText || '',
+        de: ((tr.querySelector('span[email]') || {getAttribute: () => ''}).getAttribute('email') || '') + ' ' +
+            ((tr.querySelector('.yX, .yW') || {}).innerText || ''),
+        nao_lido: tr.classList.contains('zE')}))"""
+
+    def _gmail_web(self, email):
+        """
+        14/12/2026: plano B quando o feed não abre. Abre a busca do Gmail numa aba escondida e lê só assunto e
+        trecho dos não lidos da Sankhya que falam de código (nada é aberto, marcado, movido ou apagado).
+        Ao abrir a lista, o Gmail não marca nada como lido.
+        """
+        aba = None
+        try:
+            aba = self._ctx.new_page()
+            for u in range(4):
+                try:
+                    aba.goto(f"https://mail.google.com/mail/u/{u}/#search/is%3Aunread+sankhya+c%C3%B3digo",
+                             wait_until="domcontentloaded", timeout=30000)
+                    aba.wait_for_selector("tr.zA, td.TC", timeout=20000)   # linhas ou "nenhuma mensagem"
+                except Exception as e:
+                    self.feed_motivos = (getattr(self, "feed_motivos", []) or []) + [
+                        f"web u/{u}: {e.__class__.__name__}, foi para {urlparse(aba.url or '').netloc}"]
+                    continue
+                if email and email.lower() not in (aba.title() or "").lower():
+                    self.feed_motivos = (getattr(self, "feed_motivos", []) or []) + [f"web u/{u}: é de outra conta"]
+                    continue
+                itens = [dict(it, quando="") for it in aba.evaluate(self._JS_GMAIL) if it.get("nao_lido")]
+                return {"conta": u, "itens": itens, "via": "web"}
+            return None
+        finally:
+            try:
+                if aba:
+                    aba.close()
+            except Exception:
+                pass
+
+    @staticmethod
+    def _quando_ts(txt):
+        from datetime import datetime, timezone
+        try:
+            return datetime.strptime(txt[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
+        except Exception:
+            return 0
+
+    @staticmethod
+    def _extrair_codigo(texto):
+        # Código: 6 letras maiúsculas/dígitos (ex.: A3JFQZ). Primeiro o que vem logo depois de "código".
+        m = re.search(r"(?i:c[óo]digo)[^A-Za-z0-9]{0,60}?(?:[a-zà-ú ]{0,40}?[:\s])?\b([A-Z0-9]{6})\b", texto)
+        if m:
+            return m.group(1)
+        for t in re.findall(r"\b([A-Z0-9]{6})\b", texto):
+            if re.search(r"[0-9]", t):
+                return t
+        return None
+
+    def _ler_codigo(self, desde, espera=90):
+        """Thread do Playwright. Procura o código num e-mail da Sankhya chegado depois de `desde`."""
+        cred = None
+        try:
+            cred = credenciais_om()
+        except Exception:
+            pass
+        email = (cred or ("",))[0]
+        limite = time.time() + espera
+        while time.time() < limite:
+            feed = self._feed_gmail(email) or self._gmail_web(email)
+            if feed is None:
+                self._log_login("e-mail: não consegui abrir o Gmail com a sessão do Google desta janela ("
+                                + "; ".join(getattr(self, "feed_motivos", []) or ["sem detalhe"]) + ")")
+                return None
+            for it in feed["itens"]:
+                if it["quando"] and self._quando_ts(it["quando"]) < desde - 60:
+                    continue
+                if "sankhya" not in (it["de"] + it["assunto"] + it["resumo"]).lower():
+                    continue
+                cod = self._extrair_codigo(it["assunto"] + " " + it["resumo"])
+                if cod and cod not in self._codigos_usados:
+                    self._codigos_usados.add(cod)
+                    self._conta_gmail = feed["conta"]
+                    self._log_login("e-mail: código encontrado no Gmail")
+                    return cod
+            try:
+                (self._ctx.pages[0] if self._ctx.pages else None).wait_for_timeout(5000)
+            except Exception:
+                time.sleep(5)
+        self._log_login(f"e-mail: nenhum código novo da Sankhya em {espera}s")
+        return None
+
+    def _lixeira_codigo(self, cod):
+        """
+        14/12/2026 (Fragoso): manda para a lixeira do Gmail SÓ o e-mail que trouxe este código, depois de usado.
+        Busca pelo próprio código numa aba escondida, abre a conversa e clica em Excluir (vai para a lixeira, não
+        apaga de vez). Se achar mais de uma conversa ou não achar o botão, não mexe em nada. Thread do Playwright.
+        """
+        if not cod or not lixeira_ligada():
+            return False
+        u = getattr(self, "_conta_gmail", 0) or 0
+        aba = None
+        try:
+            aba = self._ctx.new_page()
+            aba.goto(f"https://mail.google.com/mail/u/{u}/#search/in%3Ainbox+sankhya+{cod}",
+                     wait_until="domcontentloaded", timeout=30000)
+            aba.wait_for_selector("tr.zA, td.TC", timeout=20000)
+            aba.wait_for_timeout(1500)
+            linhas = aba.locator("tr.zA:visible")
+            n = linhas.count()
+            if n != 1:
+                self._log_login(f"e-mail: lixeira não feita ({n} conversas na busca pelo código)")
+                return False
+            linhas.first.click(timeout=10000)
+            excluir = aba.locator('div[act="10"]:visible').first
+            excluir.wait_for(state="visible", timeout=15000)
+            if cod not in (aba.locator("div[role=main]").first.inner_text(timeout=10000) or ""):
+                self._log_login("e-mail: lixeira não feita (a conversa aberta não tem o código)")
+                return False
+            excluir.click(timeout=10000)
+            aba.wait_for_timeout(2000)
+            self._log_login("e-mail: e-mail do código enviado para a lixeira")
+            return True
+        except Exception as e:
+            self._log_login(f"e-mail: lixeira não feita ({e.__class__.__name__})")
+            return False
+        finally:
+            try:
+                if aba:
+                    aba.close()
+            except Exception:
+                pass
+
+    def lixeira_codigo_email(self, cod):
+        """Para o Experience, depois que o Sankhya ID aceitou o código."""
+        return self._executar(lambda: self._lixeira_codigo(cod) if self._ctx is not None else False, timeout=90)
+
+    def ler_codigo_email(self, desde, espera=90):
+        """Para o Experience: abre a janela do OM só se precisar (e a oculta de novo) e lê o código."""
+        def fazer():
+            abriu = self._ctx is None
+            self._abrir()
+            if abriu:
+                self._ocultar_janela()
+            return self._ler_codigo(desde, espera)
+        return self._executar(fazer, timeout=espera + 60)
+
+    def diag_email(self):
+        """Só leitura, para conferir o formato: últimos e-mails da Sankhya, com códigos mascarados."""
+        def fazer():
+            abriu = self._ctx is None
+            self._abrir()
+            if abriu:
+                self._ocultar_janela()
+            cred = credenciais_om() or ("",)
+            feed = self._feed_gmail(cred[0]) or self._gmail_web(cred[0])
+            if feed is None:
+                return {"ok": False, "motivo": "feed do Gmail não abriu com a sessão desta janela ("
+                        + "; ".join(getattr(self, "feed_motivos", []) or ["sem detalhe"]) + ")"}
+            mask = lambda s: re.sub(r"\b[A-Z0-9]{6}\b", lambda m: "######" if re.search(r"\d", m.group(0)) else m.group(0), s)
+            sank = [it for it in feed["itens"] if "sankhya" in (it["de"] + it["assunto"] + it["resumo"]).lower()]
+            return {"ok": True, "via": feed.get("via", "feed"), "conta": feed["conta"], "nao_lidos": len(feed["itens"]),
+                    "sankhya": [{k: (mask(v) if isinstance(v, str) else v) for k, v in it.items()} | {"achou_codigo": bool(self._extrair_codigo(it["assunto"] + " " + it["resumo"]))}
+                                for it in sank[:5]]}
+        return self._executar(fazer, timeout=90)
 
 
 OM = _Om()

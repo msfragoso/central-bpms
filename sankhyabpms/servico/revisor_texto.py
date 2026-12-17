@@ -31,10 +31,13 @@ LIMITE_CAIXA_ALTA = 0.7
 _processo = {"p": None}
 
 SIGLAS = {"OS", "NF", "NFE", "NF-E", "NFSE", "NFS-E", "CTE", "CT-E", "MDFE", "MDF-E", "SKU", "TI", "ERP", "CNPJ", "CPF", "WMS", "MMS", "API", "DANFE", "ICMS", "IPI",
-          "PIS", "COFINS", "CFOP", "NCM", "ST", "BI", "RH", "DP", "PDV", "GP", "FAP", "CRM", "XML", "PDF", "SQL", "MRP", "DRE", "CST", "ISS", "CFO", "PMO", "TGF", "TSI", "OM"}
+          "PIS", "COFINS", "CFOP", "NCM", "ST", "BI", "RH", "DP", "PDV", "GP", "FAP", "CRM", "XML", "PDF", "SQL", "MRP", "DRE", "CST", "ISS", "CFO", "PMO", "TGF", "TSI", "OM", "TOP", "TOPS"}  # 11/12/2026: TOP/TOPS (tipo de operação)
 IGNORAR = {"sankhya", "picking", "ireport", "setlist", "deploy", "status", "dashboard", "dashboards", "setup", "go-live", "backlog", "workflow", "layout", "layouts", "login",
            "email", "e-mail", "showtime", "check-in", "script", "scripts", "query", "queries", "gadget", "gadgets", "snk", "experience", "clickup", "whatsapp", "excel", "java", "card", "cards", "trigger", "triggers", "procedure", "procedures", "recontabilização"}
-TROCAR = {"depoly": "deploy"}
+TROCAR = {"depoly": "deploy",
+          # 15/12/2026 (Fragoso): termo padrão da equipe na Solução. Só os substantivos; verbos (apoiar, auxiliar) ficam.
+          "auxílio": "atendimento", "auxilio": "atendimento", "auxílios": "atendimentos", "auxilios": "atendimentos",
+          "apoio": "atendimento", "apoios": "atendimentos"}
 # Regras em que a primeira sugestão do corretor costuma estar certa
 REGRAS_SEGURAS = ("PARONYM_", "LP_PARONYMS", "DIACRITICS", "PT_SIMPLE_REPLACE_ORTHOGRAPHY", "SPACE_BEFORE_PUNCTUATION", "WHITESPACE_RULE", "COMMA_PARENTHESIS_WHITESPACE",
                   "DOUBLE_PUNCTUATION", "UPPERCASE_SENTENCE_START", "CP_AI_")
@@ -75,6 +78,23 @@ def _casar_caixa(origem, novo):
     return novo
 
 
+def aplicar_trocas(texto, g=None):
+    """Troca, palavra a palavra, os termos de g["trocar"], mantendo a caixa. Devolve (texto_novo, ajustes)."""
+    g = g or glossario()
+    ajustes = []
+
+    def trocar(m):
+        p = m.group(0)
+        novo = g["trocar"].get(p.lower())
+        if not novo:
+            return p
+        final = _casar_caixa(p, novo)
+        ajustes.append({"de": p, "para": final, "motivo": "Termo padrão"})
+        return final
+
+    return re.sub(r"[^\W\d_]+", trocar, texto or ""), ajustes
+
+
 def _servidor_ativo():
     with socket.socket() as s:
         s.settimeout(0.5)
@@ -110,19 +130,9 @@ def revisar(texto, g=None):
     g = g or glossario()
     original = texto or ""
     caixa = em_caixa_alta(original)
-    ajustes, conferir = [], []
+    conferir = []
     base = normalizar_caixa(original, g["siglas"]) if caixa else original
-
-    def trocar_conhecido(m):
-        p = m.group(0)
-        novo = g["trocar"].get(p.lower())
-        if not novo:
-            return p
-        final = _casar_caixa(p, novo)
-        ajustes.append({"de": p, "para": final, "motivo": "Erro conhecido"})
-        return final
-
-    base = re.sub(r"[^\W\d_]+", trocar_conhecido, base)
+    base, ajustes = aplicar_trocas(base, g)
     if not base.strip():
         return {"sugerido": original, "ajustes": [], "conferir": [], "caixa_alta": False}
     r = requests.post(URL, data={"language": "pt-BR", "text": base}, timeout=120)

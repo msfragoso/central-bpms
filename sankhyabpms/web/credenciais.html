@@ -17,21 +17,35 @@
   <div class="cabecalho">
     <div>
       <h1 data-texto="credenciais.titulo">Credenciais</h1>
-      <p data-texto="credenciais.subtitulo">Senha que a Central usa para entrar no Experience</p>
+      <p data-texto="credenciais.subtitulo">Login da Central no Experience e no Sankhya-OM (Sankhya Pass)</p>
     </div>
     <span class="ultimo-uso" data-ultimo-uso="credenciais"></span>
   </div>
-  <p class="explicacao" data-texto="card.credenciais.descricao">Primeiro troque a senha no próprio Experience. Depois grave a nova aqui: a Central testa o login uma vez e só guarda no cofre do Windows se ele aceitar. O token do ClickUp não muda.</p>
+  <p class="explicacao">Desde 16/12/2026 o Experience entra pelo Sankhya Pass, o mesmo login do OM. A Central pega a sessão do Experience pela janela do Chrome que ela já mantém logada no Pass para o OM, com o código do autenticador gerado no PC. O token do ClickUp não muda.</p>
+
+  <section class="card faixa" style="max-width:560px;margin-bottom:14px" id="card-pass">
+    <h2>Experience pelo Sankhya Pass</h2>
+    <p class="ajuda" id="pass-sessao"></p>
+    <div class="aviso erro oculto" id="pass-aviso" role="alert"></div>
+    <div class="acoes">
+      <button class="btn" id="btn-pass-conectar" type="button">Conectar ao Experience</button>
+      <button class="btn secundario" id="btn-pass-nova" type="button">Buscar sessão nova</button>
+    </div>
+    <p class="ajuda" id="pass-resultado" role="status"></p>
+    <p class="ajuda">A sessão fica no cofre do Windows e é usada por todos os processos enquanto o Experience aceitar. Quando ela vence, o próximo processo busca outra sozinho. Se o Pass ou o Google pedirem algo que só você pode fazer, a janela do Chrome da Central vem para a frente.</p>
+    <div class="campo"><label class="checar"><input type="checkbox" id="mfa-ler-email"> Sem autenticador configurado no PC: ler o código do Sankhya Pass no meu Gmail (usa o Google já conectado na janela do Sankhya-OM)</label></div>
+    <div class="campo"><label class="checar"><input type="checkbox" id="mfa-lixeira"> Depois de usar o código do e-mail, mandar aquele e-mail para a lixeira (só ele; fica 30 dias na lixeira do Gmail)</label></div>
+  </section>
 
   <section class="card faixa" style="max-width:560px">
-    <h2>Senha do Experience</h2>
+    <h2>Senha do Sankhya Pass</h2>
     <div class="aviso erro oculto" id="aviso-senha" role="alert"></div>
     <div class="aviso erro oculto" id="so-local">Por segurança, esta tela só funciona pelo atalho da Central neste computador (endereço 127.0.0.1).</div>
     <form id="form" autocomplete="off">
       <div class="campo"><label>Usuário</label><input id="usuario" readonly></div>
-      <div class="campo"><label for="senha">Senha nova (vale também para o Sankhya-OM)</label><input id="senha" type="password" autocomplete="new-password" spellcheck="false"></div>
+      <div class="campo"><label for="senha">Senha nova (vale para o Experience e o Sankhya-OM)</label><input id="senha" type="password" autocomplete="new-password" spellcheck="false"></div>
       <div class="campo"><label class="checar"><input type="checkbox" id="mostrar"> Mostrar a senha</label></div>
-      <div class="acoes"><button class="btn" id="btn-gravar" type="submit">Testar e gravar</button></div>
+      <div class="acoes"><button class="btn" id="btn-gravar" type="submit">Gravar senha</button></div>
       <p class="ajuda" id="resultado" role="status"></p>
     </form>
   </section>
@@ -59,14 +73,50 @@
     $("#form").classList.add("oculto");
     return;
   }
-  function mostrarAviso(a) {
-    const c = $("#aviso-senha");
-    c.classList.toggle("oculto", !a);
-    if (a) c.textContent = a.expirada
-      ? `Sua senha do Experience expirou (visto em ${a.quando}). Os processos que entram no Experience não vão funcionar até você trocar a senha lá e gravar a nova aqui.`
-      : `O Experience recusou a senha gravada em ${a.quando}: ${a.motivo}. Confira a senha antes de rodar os processos.`;
+  function mostrarPass(r) {
+    r = r || {};
+    $("#pass-sessao").textContent = r.sessao
+      ? `Sessão do Experience guardada desde ${r.sessao.obtida_em} (conferida em ${r.sessao.conferida_em}).`
+      : "Sem sessão guardada: o próximo processo que entrar no Experience busca uma pelo Sankhya Pass.";
+    const a = r.aviso;
+    $("#pass-aviso").classList.toggle("oculto", !a);
+    $("#pass-aviso").textContent = a ? `${a.motivo} (visto em ${a.quando})` : "";
+    if (!a) document.querySelectorAll(".barra-credencial").forEach((b) => b.remove());
   }
-  get("/api/credenciais/experience").then((r) => { $("#usuario").value = r.usuario; mostrarAviso(r.aviso); }).catch((e) => toast(e.message, "erro"));
+  async function carregarExp() {
+    const r = await get("/api/credenciais/experience");
+    $("#usuario").value = r.usuario; mostrarPass(r);
+  }
+  carregarExp().catch((e) => toast(e.message, "erro"));
+  async function acaoPass(botao, nova) {
+    const res = $("#pass-resultado");
+    const botoes = [$("#btn-pass-conectar"), $("#btn-pass-nova")];
+    botoes.forEach((b) => { b.disabled = true; });
+    res.className = "ajuda"; res.textContent = "Entrando no Experience pelo Sankhya Pass (pode levar até 1 minuto; se precisar de você, a janela do Chrome da Central abre)…";
+    try {
+      const r = await post("/api/credenciais/experience/conectar", { confirmar: true, nova });
+      res.className = "ajuda ok"; res.textContent = r.mensagem || "Experience conectado.";
+      mostrarPass(r);
+    } catch (err) {
+      res.className = "ajuda erro"; res.textContent = err.message;
+      carregarExp().catch(() => {});
+    } finally { botoes.forEach((b) => { b.disabled = false; }); }
+  }
+  $("#btn-pass-conectar").onclick = () => acaoPass($("#btn-pass-conectar"), false);
+  $("#btn-pass-nova").onclick = () => acaoPass($("#btn-pass-nova"), true);
+  get("/api/credenciais/mfa-email").then((r) => { $("#mfa-ler-email").checked = r.ler_email; $("#mfa-lixeira").checked = r.lixeira; }).catch(() => {});
+  $("#mfa-lixeira").onchange = async () => {
+    try {
+      const r = await post("/api/credenciais/mfa-email", { lixeira: $("#mfa-lixeira").checked, confirmar: true });
+      toast(r.lixeira ? "O e-mail do código vai para a lixeira depois de usado." : "O e-mail do código fica na caixa de entrada.", "ok");
+    } catch (err) { toast(err.message, "erro"); }
+  };
+  $("#mfa-ler-email").onchange = async () => {
+    try {
+      const r = await post("/api/credenciais/mfa-email", { ler_email: $("#mfa-ler-email").checked, confirmar: true });
+      toast(r.ler_email ? "Leitura do código no e-mail ligada." : "Leitura do código no e-mail desligada.", "ok");
+    } catch (err) { toast(err.message, "erro"); }
+  };
   $("#mostrar").onchange = () => { $("#senha").type = $("#mostrar").checked ? "text" : "password"; };
   async function carregarOm() {
     const r = await get("/api/credenciais/om");
@@ -99,14 +149,11 @@
     const senha = $("#senha").value;
     if (!senha.trim()) { $("#senha").focus(); return toast("Digite a senha nova.", "erro"); }
     $("#btn-gravar").disabled = true;
-    res.className = "ajuda"; res.textContent = "Testando o login no Experience…";
     try {
       const r = await post("/api/credenciais/experience", { senha, confirmar: true });
       res.className = "ajuda ok";
-      res.textContent = `Senha gravada em ${r.quando}. Já vale para os próximos processos, sem reiniciar.`;
+      res.textContent = `Senha gravada em ${r.quando}. O teste é o próximo login pelo Sankhya Pass.`;
       toast("Senha gravada no cofre.", "ok");
-      mostrarAviso(null);
-      document.querySelector(".barra-credencial")?.remove();
     } catch (err) {
       res.className = "ajuda erro";
       res.textContent = err.message;

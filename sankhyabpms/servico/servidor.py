@@ -37,6 +37,9 @@ MODULOS = CONFIG.get("modulos") or ["lancar", "fase3", "conferencia", "aceite", 
 for _m in MODULOS:
     importlib.import_module(f"app_{_m}")
 
+# Código do Sankhya Pass (extensão e atalho): só na Central completa; o pacote "só Lançar" não leva estes arquivos.
+rotas_pass = importlib.import_module("rotas_pass") if "om" in MODULOS else None
+
 PORTA = int(CONFIG.get("porta") or 8766)
 HOSTS_OK = {f"127.0.0.1:{PORTA}", f"localhost:{PORTA}"}
 # Páginas que podem chamar o serviço: as servidas por ele mesmo e o site da
@@ -119,6 +122,8 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---------------------------------------------------------------- POST
     def do_POST(self):
+        if rotas_pass and urlparse(self.path).path == rotas_pass.CAMINHO:
+            return self._codigo_pass()
         if not self._host_ok():
             return self._enviar(403, {"erro": "Acesso permitido só pelo endereço local."})
         # Cabeçalho próprio + JSON: um site de fora não consegue mandar isso sem
@@ -139,6 +144,26 @@ class Handler(BaseHTTPRequestHandler):
         if unquote(url.path).startswith("/api/credenciais/") and (self.headers.get("Origin") or "").split("://")[-1] not in HOSTS_OK:
             return self._enviar(403, {"erro": "Por segurança, esta ação só funciona pelo atalho da Central neste computador."})
         self._api("POST", unquote(url.path), {}, corpo)
+
+    def _codigo_pass(self):
+        """17/12/2026: código do autenticador, entregue só à extensão do Chrome da Central (origem exata)."""
+        tamanho = int(self.headers.get("Content-Length") or 0)
+        if ((self.headers.get("Host") or "") not in HOSTS_OK or self.headers.get("Origin") != rotas_pass.ORIGEM
+                or self.headers.get("X-BPMS") != "1" or not 0 < tamanho <= 2000):
+            return self._enviar(403, {"erro": "Requisição recusada."})
+        try:
+            corpo = json.loads(self.rfile.read(tamanho))
+            if not isinstance(corpo, dict):
+                raise ValueError
+        except ValueError:
+            return self._enviar(400, {"erro": "JSON inválido."})
+        try:
+            status, resposta = rotas_pass.responder(corpo)
+        except Exception as e:  # noqa: BLE001
+            status, resposta = 500, {"erro": f"Erro na Central ({e.__class__.__name__}). Digite o código do celular."}
+        if resposta.get("codigo"):
+            _log_servico("Sankhya Pass: código do autenticador entregue à extensão do Chrome")
+        self._enviar(status, resposta)
 
     def do_OPTIONS(self):
         # Pré-verificação CORS: liberada só para as origens da lista (site da Central).
@@ -259,6 +284,8 @@ def main():
     servidor.daemon_threads = True
     _log_servico(f"atendendo em {url} (PID {os.getpid()}, Python {sys.version.split()[0]})")
     _iniciar_autoteste(url)
+    if rotas_pass and sys.platform == "win32":
+        importlib.import_module("atalho_pass").iniciar(_log_servico)
     print(f"Central BP-MS rodando em {url}  (Ctrl+C para parar)")
     if abrir:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()

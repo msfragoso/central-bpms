@@ -8,13 +8,82 @@ Formato da versão: **MAIOR.MENOR.CORREÇÃO** (ex.: 1.2.3)
 Cada publicação no GitHub ganha uma versão aqui, a mesma no rodapé das telas e
 uma etiqueta (tag) `vX.Y.Z` no repositório.
 
+## 1.29.0 — 17/12/2026
+- Experience pelo Sankhya Pass: a sessão do Experience passa a vir da janela do Chrome que a Central mantém logada para o
+  Sankhya-OM, com o mesmo autenticador. Substitui o login pelo Sankhya ID com código por e-mail (1.23.0). Na tela
+  Credenciais dá para conectar de novo ou esquecer a sessão guardada.
+- Aceite de OS: painel com o total de ajustes por consultor na última revisão e "Histórico de ajustes" em Excel. O
+  histórico fica só neste computador.
+- Aceite de OS, textos: Solução toda em maiúsculas vira formato de frase; "auxílio" e "apoio" viram "atendimento"; texto com
+  acento quebrado é corrigido e não é mais gravado.
+- Verificação de Pedidos: coluna "Descrição da FAP", lida do Experience, que também entra na busca.
+- Chat x OS: opção de gerar também o relatório em HTML5, e o comparativo WhatsApp x OS passa a consultar as tarefas do
+  ClickUp no período.
+- Conferência de OS: mais um executante liberado na busca das OS pelo nome de usuário no OM.
+
+## 1.28.0 — 17/12/2026
+- Atalho Ctrl+Alt+P: digita o código do autenticador do PC no campo onde está o cursor, para o login no Navegador
+  Sankhya (que não aceita extensão). Só funciona no Navegador Sankhya, no Chrome e no Brave, e não tecla Enter. Se não
+  puder digitar, toca um aviso e o motivo fica em dados\servico.log.
+- Pacote "só Lançar ClickUp": a 1.27.0 exigia um arquivo que esse pacote não leva; corrigido antes de publicar.
+
+## 1.27.0 — 17/12/2026
+- Login manual no Sankhya Pass: extensão do Chrome (pasta `extensao_sankhya_pass`) que preenche o código de verificação
+  quando você marca o autenticador do PC (ex.: SK-Pass-Auto). Não clica em Entrar, não mexe se você já digitou, e
+  depois de um código recusado só preenche se você marcar a opção de novo. A Central entrega o código só a essa extensão.
+
+## 1.26.1 — 15/12/2026
+- Configurar_Autenticador_OM.bat: a colagem no campo oculto podia falhar e terminar em "Nada gravado" sem explicar.
+  Agora basta copiar a chave e teclar Enter: ele acha a chave copiada, pergunta se grava e limpa a cópia depois.
+- Autenticador do Sankhya-OM: a chave só entra em uso depois de confirmar que o Sankhya Pass aceitou o código no
+  cadastro, ou que ele é igual ao do celular. Se não, ela fica guardada sem uso, para a Central não digitar código errado e bloquear a conta.
+
+## 1.26.0 — 14/12/2026
+- Código de verificação lido no Gmail: depois que a Central usa o código (Experience ou Sankhya-OM), aquele e-mail vai
+  para a lixeira do Gmail (fica lá 30 dias). Só o e-mail com aquele código: se a busca achar mais de uma conversa, ou
+  a conversa aberta não tiver o código, nada é mexido. Liga/desliga na tela Credenciais (vem ligado).
+
+## 1.25.3 — 14/12/2026
+- Leitura do código no Gmail: não abria nunca ("feed do Gmail não abriu com a sessão desta janela"). A busca era feita
+  fora do navegador, e o Google prende a sessão ao próprio navegador. Agora o Gmail é lido numa aba escondida da
+  janela do Sankhya-OM (o feed, e se ele não abrir, a lista de não lidos da Sankhya com "código"), fechada em
+  seguida. Continua só lendo. Quando falha, o log e o "Testar leitura do e-mail" dizem o motivo.
+
+## 1.25.2 — 11/12/2026
+- Sankhya-OM com autenticador: com mais de um autenticador na conta, a Central marca o do PC (nome gravado pelo
+  `Configurar_Autenticador_OM.bat`) antes de digitar o código. Passa a digitar o código só uma vez por login: se o
+  Sankhya Pass recusar, a janela fica com você (antes podia tentar duas vezes, e códigos errados seguidos bloqueiam a
+  conta).
+
 ## 1.25.1 — 11/12/2026
-- (As versões 1.23.0 a 1.25.0 ainda estão só no PC; não mudaram o Lançar ClickUp.)
 - Lançar ClickUp: a tarefa avulsa passa a entrar na tarefa pai "Atendimento Avulso da Base" da lista do parceiro
   (nome novo da antiga "1-Atendimento Base", renomeada no ClickUp em 10/12/2026), com o mês dentro dela, como antes.
   Sem o ajuste, o Lançar criava uma "1-Atendimento Base" duplicada. O nome antigo ainda é aceito, com aviso para renomear;
   com duas pais na lista, usa a aberta e mais antiga.
 - Status Report: "Atendimento Avulso da Base" continua agrupado em "Atendimentos avulsos".
+
+## 1.25.0 — 10/12/2026
+- Sankhya-OM com autenticador: quando o Sankhya Pass pede o código de verificação, a Central gera o código de 6
+  dígitos no próprio PC (mesmo código do Google Authenticator) e digita uma vez por tela. A chave do autenticador fica
+  só no cofre do Windows, gravada pelo novo `Configurar_Autenticador_OM.bat`. Sem chave gravada, segue como antes
+  (leitura do e-mail ou digitação na janela do OM).
+
+## 1.24.0 — 08/12/2026
+- Código de verificação lido no Gmail: quando o Sankhya ID (Experience) ou o Sankhya Pass (Sankhya-OM) pede o código,
+  a Central procura o e-mail da Sankhya no Gmail corporativo, usando o Google já conectado na janela do Sankhya-OM,
+  e digita o código sozinha. Só lê os não lidos (não marca, não move, não apaga) e tenta uma vez por código; se não
+  achar ou o código for recusado, volta para o caminho manual. Liga/desliga e "Testar leitura do e-mail" na tela
+  Credenciais.
+- Credenciais: no limite de códigos, o botão "Pedir código" aparece desativado com a hora em que libera.
+
+## 1.23.0 — 08/12/2026
+- Experience com o código de verificação do Sankhya ID (MFA por e-mail): a sessão fica guardada no cofre do Windows
+  e é reaproveitada por todos os processos enquanto vale, então o código só é pedido quando ela vence.
+- Quando o Sankhya ID pede o código, ou chega ao limite de códigos, os processos param sem tentar de novo (não gastam
+  mais códigos) e todas as telas mostram a faixa avisando. Na tela Credenciais aparece o quadro "Código de
+  verificação": digite o código do e-mail, peça reenvio ou, quando não houver código pendente, "Pedir código agora".
+- Credenciais: "Testar e gravar" deixa de tratar o limite de códigos como senha recusada. Se o Sankhya ID pedir o
+  código, a senha foi aceita: ela é gravada e o quadro do código aparece.
 
 ## 1.22.1 — 07/12/2026
 - Lançar ClickUp, X-Interno: as listas voltaram a aparecer depois que as pastas e listas foram renomeadas no
