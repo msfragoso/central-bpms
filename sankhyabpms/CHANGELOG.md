@@ -8,6 +8,11 @@ Formato da versão: **MAIOR.MENOR.CORREÇÃO** (ex.: 1.2.3)
 Cada publicação no GitHub ganha uma versão aqui, a mesma no rodapé das telas e
 uma etiqueta (tag) `vX.Y.Z` no repositório.
 
+## 1.29.1 — 18/12/2026
+- Experience pelo Sankhya Pass: o login parava na tela "Escolha uma conta" do Google e esperava o clique manual. A Central
+  confundia a tela do Google com a do Pass (o endereço do Google leva o do Pass no link de retorno); agora decide pelo site
+  da página e escolhe a conta sozinha.
+
 ## 1.29.0 — 17/12/2026
 - Experience pelo Sankhya Pass: a sessão do Experience passa a vir da janela do Chrome que a Central mantém logada para o
   Sankhya-OM, com o mesmo autenticador. Substitui o login pelo Sankhya ID com código por e-mail (1.23.0). Na tela

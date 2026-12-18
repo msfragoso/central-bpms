@@ -668,7 +668,11 @@ class _Om:
         precisa_pessoa = False
         while time.time() - inicio < espera:
             url = pagina.url or ""
-            if url.startswith("https://experience.sankhya.com.br") and "/auth/" not in url:
+            # 18/12/2026: decide pelo HOST da página. O endereço do Google ("Escolha uma conta") leva
+            # "pass.snk.services" nos parâmetros de retorno, e a checagem antiga pelo texto do endereço
+            # caía no ramo do Pass e nunca clicava na conta.
+            host = (urlparse(url).hostname or "").lower()
+            if host == "experience.sankhya.com.br" and "/auth/" not in url:
                 try:
                     tok = pagina.evaluate("() => window.sessionStorage.getItem('xp_sessao')")
                 except Exception:
@@ -681,7 +685,7 @@ class _Om:
                     elif (self._ctx.pages[0].url or "about:blank") == "about:blank":
                         self._janela("minimized")   # janela aberta só para o Experience: sai da frente
                     return tok
-            elif "pass.snk.services" in url and cred:
+            elif host == "pass.snk.services" and cred:
                 email = pagina.locator("input#email-input:visible, form#kc-form-login input[name=username]:visible").first
                 senha = pagina.locator("input[type=password]:visible").first
                 botao = pagina.locator("form#kc-form-login button#kc-login:visible, form#kc-form-login input#kc-login:visible").first
@@ -702,7 +706,7 @@ class _Om:
                 elif self._codigo_sankhya_pass(pagina):
                     feito.add("codigo")
                     self._log_login("Experience: código do autenticador digitado no Pass")
-            elif "accounts.google.com" in url:
+            elif host == "accounts.google.com":
                 if pagina.locator("input[type=password]:visible, input[type=tel]:visible").count():
                     precisa_pessoa = True
                     self.mensagem = "O Google pediu senha ou código. Termine o login do Experience na janela do Chrome da Central."
