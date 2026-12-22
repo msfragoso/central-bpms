@@ -1,0 +1,900 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agrupado p/Lançar (PMO)</title>
+<link rel="stylesheet" href="assets/padrao.css">
+<link rel="icon" href="assets/icones/central.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/icones/favicon-32.png">
+<link rel="apple-touch-icon" href="assets/icones/apple-180.png">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0a7a52">
+<script src="assets/login.js"></script>
+<style>
+  main.pagina { max-width: none; padding-left: 18px; padding-right: 18px; }
+  .kpis { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin-bottom: 14px; }
+  .kpi { background: var(--card); border: 1px solid var(--linha); border-radius: var(--raio); padding: 10px 14px; }
+  .kpi b { display: block; font-size: 24px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .kpi span { color: var(--suave); font-size: 12px; }
+  .cor { display: inline-block; padding: 2px 8px; border-radius: 6px; font-size: 12px; font-weight: 600; color: #fff; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+  .cor.claro { color: #14211b; }
+  .lista-tag { display: inline-block; border: 1px solid var(--linha); border-radius: 6px; padding: 1px 6px; font-size: 12px; white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+  .avatar { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; color: #fff; font-size: 10px; font-weight: 700; margin-right: 6px; vertical-align: middle; background: #6b7280; }
+  .st { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #87909e; margin-right: 6px; vertical-align: middle; }
+  .st.concluida { background: #1fa556; border-color: #1fa556; } .st.em_andamento { border-color: #0091ff; } .st.cancelada { background: #e5484d; border-color: #e5484d; }
+  td a.tarefa { color: var(--texto); font-weight: 600; text-decoration: none; }
+  td a.tarefa:hover { color: var(--local); text-decoration: underline; }
+  tr.grupo td { background: var(--bg); font-weight: 700; cursor: pointer; position: sticky; top: 30px; z-index: 1; }
+  tr.grupo .seta { display: inline-block; width: 14px; }
+  td.num { color: var(--suave); font-size: 11px; text-align: right; width: 28px; }
+  th[data-col] { cursor: pointer; user-select: none; white-space: nowrap; }
+  th .nivel { color: var(--local); font-size: 11px; font-weight: 700; margin-left: 3px; }
+  .tabela-caixa { max-height: 72vh; }
+  td.ed { cursor: pointer; } td.ed:hover { outline: 1px dashed var(--local); outline-offset: -2px; }
+  td.salvando { opacity: .5; } tr.saiu td { opacity: .45; } tr.saiu td:first-child::after { content: " ⊘"; }
+  .editor { position: absolute; z-index: 50; background: var(--card); border: 1px solid var(--local); border-radius: 8px; box-shadow: var(--sombra); padding: 8px; display: flex; gap: 6px; align-items: center; }
+  .editor select, .editor input { min-width: 220px; }
+  table td { white-space: nowrap; }
+  .barra { height: 8px; background: var(--linha); border-radius: 99px; overflow: hidden; margin-top: 8px; }
+  .barra i { display: block; height: 100%; background: var(--local); width: 0; transition: width .3s; }
+  .pessoas { position: relative; }
+  .pessoas summary { list-style: none; cursor: pointer; border: 1px solid var(--campo-borda); background: var(--campo); border-radius: 8px; padding: 7px 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pessoas summary::-webkit-details-marker { display: none; }
+  .pessoas .painel { position: absolute; z-index: 20; top: calc(100% + 2px); left: 0; min-width: 280px; background: var(--card); border: 1px solid var(--linha); border-radius: 8px; box-shadow: var(--sombra); padding: 8px; }
+  .pessoas .painel .itens { max-height: 300px; overflow: auto; margin-top: 6px; }
+  .pessoas label { display: flex; gap: 8px; align-items: center; padding: 4px 6px; border-radius: 6px; cursor: pointer; font-weight: 400; }
+  .pessoas label:hover { background: var(--bg); }
+  .painel-ordem { display: none; margin-top: 10px; border: 1px solid var(--linha); border-radius: 8px; padding: 10px; background: var(--bg); }
+  .painel-ordem.aberto { display: block; }
+  .painel-ordem .nivel-linha { display: flex; gap: 6px; align-items: center; margin-bottom: 6px; }
+  .painel-ordem select { width: auto; }
+  .painel-filtros { display: none; margin-top: 10px; border: 1px solid var(--linha); border-radius: 8px; padding: 12px; background: var(--bg); }
+  .painel-filtros.aberto { display: block; }
+  .painel-filtros .cab { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; font-weight: 700; }
+  .flinha { display: flex; gap: 6px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+  .flinha .conj { width: 70px; text-align: right; color: var(--suave); font-size: 13px; }
+  .flinha select.conj { text-align: left; }
+  .flinha select, .flinha input { width: auto; min-width: 140px; }
+  .fgrupo { border: 1px solid var(--linha); border-radius: 8px; padding: 10px 10px 4px; background: var(--card); flex: 1; min-width: 0; }
+  .fvalores { position: relative; }
+  .fvalores summary { list-style: none; cursor: pointer; border: 1px solid var(--campo-borda); background: var(--campo); border-radius: 8px; padding: 6px 10px; min-width: 220px; max-width: 360px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fvalores summary::-webkit-details-marker { display: none; }
+  .fvalores .opcoes { position: absolute; z-index: 30; top: calc(100% + 2px); left: 0; min-width: 260px; max-height: 300px; overflow: auto; background: var(--card); border: 1px solid var(--linha); border-radius: 8px; box-shadow: var(--sombra); padding: 6px; }
+  .fvalores label { display: flex; gap: 8px; align-items: center; padding: 3px 6px; font-weight: 400; cursor: pointer; white-space: nowrap; }
+  .lixo { background: none; border: 0; cursor: pointer; font-size: 16px; color: var(--suave); }
+  .lixo:hover { color: var(--perigo); }
+  table.ajustavel { table-layout: fixed; }
+  table.ajustavel td, table.ajustavel th { overflow: hidden; text-overflow: ellipsis; }
+  th[data-col] { position: relative; }
+  th .alca { position: absolute; right: 0; top: 0; bottom: 0; width: 7px; cursor: col-resize; z-index: 2; }
+  th .alca:hover, th .alca.ativa { background: var(--local); opacity: .5; }
+  .aviso-pmo { background: var(--aviso-claro); color: var(--aviso); border-radius: 8px; padding: 8px 12px; font-size: 13px; margin-top: 10px; }
+</style>
+</head>
+<body>
+<main class="pagina">
+  <div class="cabecalho">
+    <div>
+      <h1 data-texto="pmo_lancar.titulo">Agrupado p/Lançar (PMO)</h1>
+      <p data-texto="pmo_lancar.subtitulo">O que falta lançar no Experience, lido do PMO · edição direto na tabela</p>
+    </div>
+    <span class="ultimo-uso" data-ultimo-uso="pmo_lancar"></span>
+  </div>
+  <p class="explicacao" data-texto="card.pmo_lancar.descricao">Fila do que ainda falta lançar no Experience, com os dados lançados no PMO: tarefas de agenda com responsável, fora do Planejamento, dentro do período e com Experience diferente de "Lançado". Agrupado por parceiro e ordenado por data e período. Clique na célula para alterar a tarefa no PMO.</p>
+
+  <section class="card faixa" id="conexao" hidden>
+    <h3>Conexão com o PMO</h3>
+    <p>Informe o token do MCP do PMO (começa com <code>pmo_mcp_</code>). Ele é testado e guardado só no cofre do Windows deste computador.</p>
+    <div class="campos">
+      <div class="campo c6"><label for="token">Token</label><input id="token" type="password" autocomplete="off" placeholder="pmo_mcp_…"></div>
+      <div class="campo c3"><label>&nbsp;</label><button class="btn" id="btn-token" type="button">Testar e gravar</button></div>
+    </div>
+  </section>
+
+  <div class="kpis" id="kpis"></div>
+
+  <section class="card faixa">
+    <div class="campos">
+      <div class="campo"><div class="acoes" style="margin:0;flex-wrap:wrap;align-items:center">
+        <button class="btn secundario" id="btn-semana" type="button">Semana atual</button>
+        <button class="btn secundario" id="btn-mes" type="button">Mês atual</button>
+        <button class="btn" id="btn-atualizar" type="button">↻ Atualizar</button>
+        <button class="btn secundario" id="btn-tudo" type="button" title="Relê do PMO todas as tarefas do período, inclusive as já lançadas">Recarregar tudo</button>
+        <span class="ajuda" id="periodo-lido" style="font-size:12px;color:var(--suave)"></span></div></div>
+      <div class="campo c6"><label for="busca">Buscar</label><input id="busca" placeholder="Nome, lista, etapa, usuário cliente…"></div>
+      <div class="campo c6"><label>Responsáveis</label>
+        <details class="pessoas" id="pessoas"><summary id="pessoas-resumo">Todos</summary>
+          <div class="painel"><input id="pessoas-busca" placeholder="Buscar consultor">
+            <div class="acoes" style="margin:6px 0 0"><button class="btn pequeno secundario" id="btn-eu" type="button">Eu</button>
+              <button class="btn pequeno secundario" id="btn-limpar-pessoas" type="button">Limpar</button></div>
+            <div class="itens" id="pessoas-itens"></div></div></details></div>
+      <div class="campo"><div class="acoes" style="margin:0">
+        <details class="pessoas" id="agrupar-menu"><summary class="btn secundario pequeno" style="display:inline-flex" id="agrupar-resumo">▤ Parceiro</summary>
+          <div class="painel" id="agrupar-painel" style="min-width:420px"></div></details>
+        <button class="btn secundario pequeno" id="btn-filtros" type="button">⛃ Filtros</button>
+        <button class="btn secundario pequeno" id="btn-ordem" type="button">⇅ Ordenar</button>
+        <details class="pessoas" id="colunas-menu"><summary class="btn secundario pequeno" style="display:inline-flex">▦ Colunas</summary>
+          <div class="painel" style="min-width:240px"><div class="itens" id="colunas-itens"></div>
+          <div class="acoes" style="margin:6px 0 0"><button class="btn pequeno secundario" id="btn-colunas-padrao" type="button">Restaurar padrão</button></div></div></details>
+        <button class="btn secundario pequeno" id="btn-recolher" type="button">Recolher/expandir grupos</button>
+        <span class="espaco"></span>
+        <span class="ajuda" style="font-size:12px;color:var(--suave)">Clique no título para ordenar · Shift + clique acrescenta nível · arraste o título para mover a coluna e a borda para mudar a largura</span></div></div>
+    </div>
+    <div class="painel-filtros" id="painel-filtros"></div>
+    <div class="painel-ordem" id="painel-ordem"></div>
+    <div id="progresso" hidden><span id="progresso-texto"></span><div class="barra"><i id="progresso-barra"></i></div></div>
+    <div class="tabela-caixa" style="margin-top:12px">
+      <table class="ajustavel" id="tabela">
+        <colgroup id="colunas"></colgroup>
+        <thead><tr id="cabecalho-tabela"></tr></thead>
+        <tbody id="corpo"><tr><td class="vazio-tabela">Escolha o período e clique em Atualizar.</td></tr></tbody>
+      </table>
+    </div>
+    <span class="ajuda" id="rodape-tabela" style="font-size:12px;color:var(--suave)"></span>
+    <div class="aviso-pmo">Clique numa célula de Responsável, Name, Data, Período, Experience, Etapa, Apontamento, Agendamento ou Agenda para alterar: grava direto no PMO. Se a tarefa estiver "Lançado" e você mudar Responsável, Data ou Período, o Experience passa sozinho para "Alterar". O PMO guarda o horário só quando o período é "livre". Manhã, Tarde e Dia todo aparecem sem hora. A coluna Módulo mostra só o código do módulo, porque o PMO não devolve o nome; na maioria das tarefas ele vem vazio.</div>
+  </section>
+</main>
+<script src="assets/comum.js"></script>
+<script>
+(() => {
+  const { $, $$, get, post, esc, normalizar, toast } = BPMS;
+  BPMS.montarTopo("pmo_lancar");
+
+  // ---------------------------------------------------------------- cores (iguais às do ClickUp)
+  const COR_EXPERIENCE = { "Lançado": "#1fa556", "Não lançado": "#8d8d8d", "Alterar": "#f9d900", "Cancelado": "#e5484d", "Realocar": "#11ff09" };
+  const ORDEM_EXPERIENCE = ["Lançado", "Não lançado", "Alterar", "Cancelado", "Realocar"];
+  const COR_APONT = { "OS Experience": "#1bbc9c", "Bonificado (Planilha)": "#800000", "Empreito (Apontamento OS)": "#7C4DFF", "Bonificado (Apontamento OS)": "#12a594",
+    "Treinamento": "#6a2c2c", "Faturado (Planilha)": "#6647f0", "Hora Dobrada (Apontamento OS)": "#e50000", "Retrabalho": "#FF7FAB", "Ajuste Administrativo": "#f9d900",
+    "Gerenciamento de Projeto": "#ffffff", "Sankhya OM (Apontamento OS)": "#E65100", "Planilha - Serviços": "#3e63dd" };
+  const ORDEM_APONT = Object.keys(COR_APONT);
+  const COR_AGEND = { "Agendar": "#ff7800", "Previsto": "#f9d900", "Aguardando aprovação": "#b5bcc2", "Confirmado": "#1bbc9c", "Service Desk": "#b6b6ff" };
+  const ORDEM_AGEND = Object.keys(COR_AGEND);
+  const AGENDA = { presencial: ["Presencial no Cliente", "#ff7800"], interno: ["Interno", "#b5bcc2"], remoto: ["Remoto", "#02BCD4"],
+    unidade: ["Presencial na Unidade Sankhya", "#e93d82"], "": ["Planejamento", "#ffc53d"] };
+  const ORDEM_AGENDA = ["presencial", "interno", "remoto", "unidade", ""];
+  const COR_ETAPA_AVULSA = { "Atendimento avulso": "#0231E8", "Pequenas entregas": "#5d69f5", "Sustentação": "#f76808", "Personalização / Customização": "#e50000", "Planejamento": "#f9d900", "Deploy Agent": "#FF7FAB" };
+  const COR_MODELO = { "58": "#00838F", "59": "#7B1FA2", "63": "#916300", "70": "#2E7D32" };
+  const corEtapa = (e) => COR_ETAPA_AVULSA[e] || COR_MODELO[(e || "").split(" ")[0]] || "#6b7280";
+  const STATUS_ORDEM = { planejada: 0, em_andamento: 1, pausada: 2, concluida: 3, cancelada: 4 };
+  const STATUS_NOME = { planejada: "Planejada", em_andamento: "Em andamento", pausada: "Pausada", concluida: "Concluída", cancelada: "Cancelada" };
+
+  const claro = (hex) => { const h = (hex || "").replace("#", ""); if (h.length !== 6) return false;
+    const [r, g, b] = [0, 2, 4].map((i) => parseInt(h.substr(i, 2), 16)); return (r * 299 + g * 587 + b * 114) / 1000 > 170; };
+  const etiqueta = (texto, c) => texto ? `<span class="cor ${claro(c) ? "claro" : ""}" style="background:${esc(c || "#6b7280")}" title="${esc(texto)}">${esc(texto)}</span>` : "";
+  const corParceiro = (nome) => { let h = 0; for (const ch of nome || "") h = (h * 31 + ch.charCodeAt(0)) % 360; return `hsl(${h} 55% 40%)`; };
+
+  // Período: "livre" vira "08h-09h"; manhã/tarde/dia sem hora no PMO.
+  const hh = (t) => (t || "").slice(0, 2) + "h";
+  function periodo(t) {
+    if (t.periodo === "livre" && t.hora_ini) return `${hh(t.hora_ini)}-${hh(t.hora_fim)}`;
+    return { manha: "Manhã", tarde: "Tarde", dia: "Dia todo", noite: "Noite", livre: "Livre" }[t.periodo] || "";
+  }
+  function corPeriodo(t) {
+    if (t.periodo !== "livre" || !t.hora_ini) return { manha: "#f76808", tarde: "#0028aa", dia: "#e93d82", noite: "#484848" }[t.periodo] || "#6b7280";
+    const i = parseInt(t.hora_ini, 10), f = parseInt(t.hora_fim, 10);
+    if (i >= 18) return (i >= 20 && f === 22) ? "#cecece" : "#484848";
+    if ((i === 12 && f <= 14) || (i === 13 && f === 14)) return "#30a46c";
+    if (i < 12) return f <= 13 ? "#f76808" : "#e93d82";
+    return "#0028aa";
+  }
+  const chavePeriodo = (t) => t.periodo === "livre" && t.hora_ini ? t.hora_ini + (t.hora_fim || "")
+    : ({ manha: "08:00a", dia: "08:00b", tarde: "13:00a", noite: "18:00a" }[t.periodo] || null);
+  const dataBR = (iso) => iso ? iso.split("-").reverse().join("/") : "";
+  const idx = (lista, v) => { const i = lista.indexOf(v); return i < 0 ? null : i; };
+
+  // ---------------------------------------------------------------- colunas
+  const COLS = [
+    { id: "lista", rotulo: "Listas", chave: (t) => normalizar(t.lista), html: (t) => `<span class="lista-tag" title="${esc(t.lista)}">${esc(t.lista)}</span>` },
+    { id: "responsavel", ed: true, rotulo: "Responsável", chave: (t) => normalizar(t.consultor),
+      html: (t) => `<span class="avatar" style="background:${esc(t.consultor_cor || "#6b7280")}">${esc(t.iniciais || "")}</span>${esc(t.consultor || "")}` },
+    { id: "nome", ed: true, rotulo: "Name", chave: (t) => normalizar(t.nome),
+      html: (t) => `<span class="st ${esc(t.status)}" title="${esc(STATUS_NOME[t.status] || t.status)}"></span>` +
+        (t.clickup_id ? `<a class="tarefa" href="https://app.clickup.com/t/${encodeURIComponent(t.clickup_id)}" target="_blank" rel="noopener" title="Abrir no ClickUp">${esc(t.nome)}</a>` : `<b>${esc(t.nome)}</b>`) },
+    { id: "data", ed: true, rotulo: "Data", chave: (t) => t.data || null, html: (t) => esc(dataBR(t.data)) },
+    { id: "periodo", ed: true, rotulo: "Período", chave: chavePeriodo, html: (t) => etiqueta(periodo(t), corPeriodo(t)) },
+    { id: "experience", ed: true, rotulo: "Experience", chave: (t) => idx(ORDEM_EXPERIENCE, t.experience), html: (t) => etiqueta(t.experience, COR_EXPERIENCE[t.experience]) },
+    { id: "etapa", ed: true, rotulo: "Etapa", chave: (t) => t.etapa ? normalizar(t.etapa) : null, html: (t) => etiqueta(t.etapa, corEtapa(t.etapa)) },
+    // 22/12/2026 (Fragoso, opção "Só o que o PMO tem"): o PMO devolve só o código do módulo (modulo_id), sem o nome; quase sempre vazio
+    { id: "modulo", rotulo: "Módulo", chave: (t) => t.modulo_id || null, html: (t) => t.modulo_id ? `<span title="Código do módulo no PMO (o PMO não devolve o nome)" style="font-family:monospace;font-size:12px">${esc(t.modulo_id)}</span>` : "" },
+    { id: "apontamento", ed: true, rotulo: "Apontamento", chave: (t) => idx(ORDEM_APONT, t.apontamento), html: (t) => etiqueta(t.apontamento, COR_APONT[t.apontamento]) },
+    { id: "agendamento", ed: true, rotulo: "Agendamento", chave: (t) => idx(ORDEM_AGEND, t.agendamento), html: (t) => etiqueta(t.agendamento, COR_AGEND[t.agendamento]) },
+    { id: "agenda", ed: true, rotulo: "Agenda", chave: (t) => idx(ORDEM_AGENDA, t.modalidade || ""), html: (t) => etiqueta(...AGENDA[t.modalidade || ""] || [t.modalidade, "#6b7280"]) },
+    { id: "usuario", rotulo: "Usuário cliente", chave: (t) => t.usuario_cliente ? normalizar(t.usuario_cliente) : null, html: (t) => esc(t.usuario_cliente || "") },
+    { id: "status", rotulo: "Status", chave: (t) => STATUS_ORDEM[t.status] ?? null, html: (t) => esc(STATUS_NOME[t.status] || t.status || "") },
+    { id: "horas", rotulo: "Horas", chave: (t) => t.horas_previstas ?? null, html: (t) => t.horas_previstas != null ? `${t.horas_previstas}h` : "" },
+    // colunas extras (ocultas por padrão; ligar em "Colunas")
+    { id: "parceiro", rotulo: "Parceiro", chave: (t) => t.parceiro ? normalizar(t.parceiro) : null, html: (t) => etiqueta(t.parceiro, corParceiro(t.parceiro)) },
+    { id: "demanda", rotulo: "Demanda", chave: (t) => t.demanda ? normalizar(t.demanda) : null, html: (t) => esc(t.demanda || "") },
+    { id: "fase", rotulo: "Fase", chave: (t) => t.fase ? normalizar(t.fase) : null, html: (t) => esc(t.fase || "") },
+    { id: "detalhamento", rotulo: "Detalhamento", chave: (t) => t.detalhamento ? normalizar(t.detalhamento) : null, html: (t) => `<span title="${esc(t.detalhamento || "")}">${esc((t.detalhamento || "").replace(/\s+/g, " "))}</span>` },
+    { id: "tem_os", rotulo: "Tem OS", chave: (t) => t.tem_os == null ? null : (t.tem_os ? 1 : 0), html: (t) => t.tem_os ? "Sim" : (t.tem_os === false ? "Não" : "") },
+  ];
+  const COL = Object.fromEntries(COLS.map((c) => [c.id, c]));
+  const OCULTAS_PADRAO = ["parceiro", "demanda", "fase", "detalhamento", "tem_os"];
+  let ocultas = (() => { try { return JSON.parse(localStorage.getItem("bpms-pmo-lancar-ocultas")) ?? OCULTAS_PADRAO; } catch (e) { return OCULTAS_PADRAO; } })();
+  // 22/12/2026 (Fragoso): ordem das colunas ajustável (arrastar o título ou ◀ ▶ em "Colunas"), guardada no navegador
+  let ordemCols = (() => { try { return JSON.parse(localStorage.getItem("bpms-pmo-lancar-ordem-colunas")) || []; } catch (e) { return []; } })();
+  ordemCols = ordemCols.filter((id) => COL[id]);
+  COLS.forEach((c, i) => { if (!ordemCols.includes(c.id)) { const ant = i ? ordemCols.indexOf(COLS[i - 1].id) : -1; ordemCols.splice(ant + 1, 0, c.id); } });   // coluna nova entra ao lado da vizinha
+  const COLS_ORD = () => ordemCols.map((id) => COL[id]);
+  const gravarOrdemCols = () => { try { localStorage.setItem("bpms-pmo-lancar-ordem-colunas", JSON.stringify(ordemCols)); } catch (e) { /* */ } };
+  function moverColuna(id, alvo, depois) {
+    if (id === alvo) return;
+    ordemCols = ordemCols.filter((x) => x !== id);
+    const i = ordemCols.indexOf(alvo);
+    ordemCols.splice(depois ? i + 1 : i, 0, id);
+    gravarOrdemCols(); aplicarLarguras(); desenhar(); montarColunas();
+  }
+  const VIS = () => COLS_ORD().filter((c) => !ocultas.includes(c.id));
+
+  // ---------------------------------------------------------------- estado salvo por usuário (localStorage)
+  const PADRAO_ORDEM = [{ col: "data", dir: 1 }, { col: "periodo", dir: 1 }];
+  const ler = (k, p) => { try { const v = JSON.parse(localStorage.getItem("bpms-pmo-lancar-" + k)); return v ?? p; } catch (e) { return p; } };
+  const gravar = (k, v) => { try { localStorage.setItem("bpms-pmo-lancar-" + k, JSON.stringify(v)); } catch (e) { /* sem storage */ } };
+  let niveis = ler("ordem", PADRAO_ORDEM).filter((n) => COL[n.col]);
+  let pessoas = ler("pessoas", []);
+  let recolhidos = new Set();
+  let tarefas = [], eu = null, ordemCriacao = new Map(), fixas = new Set(), saiu = new Set(), opcoesPMO = null;
+
+  // ---------------------------------------------------------------- período padrão: semana atual (seg-dom)
+  const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+  // ---------------------------------------------------------------- filtros
+  function filtradas() {
+    const q = normalizar($("#busca").value);
+    return tarefas.filter((t) =>
+      t.data && (fixas.has(t.id) || (                            // sem data não aparece; editada fica até Atualizar
+      passaFiltros(t) &&
+      (!pessoas.length || pessoas.includes(t.consultor_id)) &&
+      (!q || normalizar([t.nome, t.lista, t.parceiro, t.etapa, t.usuario_cliente, t.consultor, t.demanda].join(" ")).includes(q)))));
+  }
+
+  // ---------------------------------------------------------------- filtros no padrão do ClickUp
+  // Condição: {campo, op, valores[]}; grupo: {grupo: true, conj: "E"|"OU", itens: [condições]}. Topo: {conj, itens}.
+  const CAMPOS_F = {
+    responsavel: { rotulo: "Responsável", tipo: "lista", v: (t) => t.consultor_id ? t.consultor : null },
+    experience: { rotulo: "Experience", tipo: "lista", v: (t) => t.experience, fixas: () => ORDEM_EXPERIENCE },
+    agenda: { rotulo: "Agenda", tipo: "lista", v: (t) => (AGENDA[t.modalidade || ""] || [t.modalidade])[0], fixas: () => ORDEM_AGENDA.map((k) => AGENDA[k][0]) },
+    apontamento: { rotulo: "Apontamento", tipo: "lista", v: (t) => t.apontamento, fixas: () => ORDEM_APONT },
+    agendamento: { rotulo: "Agendamento", tipo: "lista", v: (t) => t.agendamento, fixas: () => ORDEM_AGEND },
+    etapa: { rotulo: "Etapa", tipo: "lista", v: (t) => t.etapa },
+    periodo: { rotulo: "Período", tipo: "lista", v: (t) => periodo(t) || null },
+    parceiro: { rotulo: "Parceiro", tipo: "lista", v: (t) => t.parceiro },
+    lista: { rotulo: "Listas", tipo: "lista", v: (t) => t.lista },
+    status: { rotulo: "Status", tipo: "lista", v: (t) => STATUS_NOME[t.status] || t.status, fixas: () => Object.values(STATUS_NOME) },
+    fase: { rotulo: "Fase", tipo: "lista", v: (t) => t.fase },
+    modulo: { rotulo: "Módulo (código)", tipo: "texto", v: (t) => t.modulo_id },
+    nome: { rotulo: "Name", tipo: "texto", v: (t) => t.nome },
+    demanda: { rotulo: "Demanda", tipo: "texto", v: (t) => t.demanda },
+    detalhamento: { rotulo: "Detalhamento", tipo: "texto", v: (t) => t.detalhamento },
+    usuario: { rotulo: "Usuário cliente", tipo: "texto", v: (t) => t.usuario_cliente },
+    data: { rotulo: "Data", tipo: "data", v: (t) => t.data },
+    horas: { rotulo: "Horas", tipo: "numero", v: (t) => t.horas_previstas },
+  };
+  const OPS = {
+    lista: [["e", "É"], ["nao_e", "Não é"], ["config", "Está configurado"], ["nao_config", "Não está configurado"]],
+    texto: [["contem", "Contém"], ["nao_contem", "Não contém"], ["config", "Está configurado"], ["nao_config", "Não está configurado"]],
+    data: [["e", "É"], ["nao_e", "Não é"]],
+    numero: [["igual", "="], ["maior", ">"], ["menor", "<"], ["config", "Está configurado"], ["nao_config", "Não está configurado"]],
+  };
+  const PADRAO_FILTROS = { conj: "E", itens: [
+    { campo: "responsavel", op: "config", valores: [] },
+    { grupo: true, conj: "E", itens: [
+      { campo: "agenda", op: "nao_e", valores: ["Planejamento"] },
+      { campo: "data", op: "e", valores: ["esta_semana"] },
+      { campo: "experience", op: "nao_e", valores: ["Lançado"] } ] } ] };
+  // Opções de data como no ClickUp (print do Fragoso, 22/12/2026). Semana de segunda a domingo, igual ao período padrão da tela.
+  const MODOS_DATA = [["hoje", "Hoje"], ["ontem", "Ontem"], ["amanha", "Amanhã"], ["prox7", "Próximos 7 dias"], ["ult7", "Últimos 7 dias"],
+    ["esta_semana", "Esta semana"], ["semana_passada", "Última semana"], ["prox_semana", "Próxima semana"],
+    ["este_mes", "Este mês"], ["mes_passado", "Mês passado"], ["prox_mes", "Próximo mês"],
+    ["tri_passado", "Trimestre passado"], ["este_tri", "Este trimestre"], ["prox_tri", "Próximo trimestre"],
+    ["atraso", "Em atraso"], ["mais_tarde", "Mais tarde que hoje"], ["ultimo_n", "Último (dias)"], ["proximo_n", "Próximo (dias)"],
+    ["prox_ano", "Próximo ano"], ["este_ano", "Este ano"], ["ano_passado", "Ano passado"],
+    ["data", "Data exata"], ["antes_data", "Antes da data"], ["apos_data", "Após a data"], ["periodo", "Período"],
+    ["qualquer", "Qualquer data"], ["sem_data", "Sem data"]];
+  const COM_DATA = ["data", "antes_data", "apos_data"], COM_N = ["ultimo_n", "proximo_n"];
+  function faixaData(vs) {
+    const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
+    const mais = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+    const seg = mais(hoje, -((hoje.getDay() + 6) % 7)), a = hoje.getFullYear(), m = hoje.getMonth(), q = Math.floor(m / 3) * 3;
+    const mes = (k) => [new Date(a, m + k, 1), new Date(a, m + k + 1, 0)];
+    const tri = (k) => [new Date(a, q + 3 * k, 1), new Date(a, q + 3 * k + 3, 0)];
+    const ano = (k) => [new Date(a + k, 0, 1), new Date(a + k, 11, 31)];
+    const n = Math.max(1, parseInt(vs[1], 10) || 7);
+    const f = {
+      hoje: [hoje, hoje], ontem: [mais(hoje, -1), mais(hoje, -1)], amanha: [mais(hoje, 1), mais(hoje, 1)],
+      prox7: [hoje, mais(hoje, 6)], ult7: [mais(hoje, -6), hoje],
+      esta_semana: [seg, mais(seg, 6)], semana_passada: [mais(seg, -7), mais(seg, -1)], prox_semana: [mais(seg, 7), mais(seg, 13)],
+      este_mes: mes(0), mes_passado: mes(-1), prox_mes: mes(1), este_tri: tri(0), tri_passado: tri(-1), prox_tri: tri(1),
+      este_ano: ano(0), ano_passado: ano(-1), prox_ano: ano(1),
+      mais_tarde: [mais(hoje, 1), new Date(9999, 11, 31)], atraso: [new Date(1, 0, 1), mais(hoje, -1)],
+      ultimo_n: [mais(hoje, -(n - 1)), hoje], proximo_n: [hoje, mais(hoje, n - 1)],
+    }[vs[0]];
+    if (f) return [iso(f[0]), iso(f[1])];
+    if (vs[0] === "data") return vs[1] ? [vs[1], vs[1]] : null;
+    if (vs[0] === "antes_data") return vs[1] ? ["0000-01-01", iso(mais(new Date(vs[1] + "T00:00"), -1))] : null;
+    if (vs[0] === "apos_data") return vs[1] ? [iso(mais(new Date(vs[1] + "T00:00"), 1)), "9999-12-31"] : null;
+    if (vs[0] === "periodo") return (vs[1] || vs[2]) ? [vs[1] || "0000-01-01", vs[2] || "9999-12-31"] : null;
+    return null;
+  }
+  function testaData(c, t, x) {
+    const vs = c.valores || [], modo = vs[0];
+    if (!modo) return true;
+    let dentro;
+    if (modo === "qualquer") dentro = !vaz(x);
+    else if (modo === "sem_data") dentro = vaz(x);
+    else { const fx = faixaData(vs); if (!fx) return true;
+      dentro = !vaz(x) && x >= fx[0] && x <= fx[1] && (modo !== "atraso" || !["concluida", "cancelada"].includes(t.status)); }
+    return c.op === "nao_e" ? !dentro : dentro;
+  }
+  function migrarData(b) {   // filtros salvos antes de 22/12 17h30 (operadores antigos de data)
+    b.itens.forEach((c) => { if (c.grupo) return migrarData(c);
+      if (CAMPOS_F[c.campo]?.tipo !== "data") return;
+      const v = c.valores || [];
+      const velho = { entre: ["e", ["periodo", v[0] || "", v[1] || ""]], antes: ["e", ["antes_data", v[0] || ""]], depois: ["e", ["apos_data", v[0] || ""]],
+        config: ["e", ["qualquer"]], nao_config: ["e", ["sem_data"]] }[c.op];
+      if (velho && !MODOS_DATA.some(([k]) => k === v[0])) [c.op, c.valores] = velho;
+      else if (/^\d{4}-/.test(v[0] || "")) c.valores = ["data", v[0]]; });
+    return b;
+  }
+  let filtros = migrarData(ler("filtros", null) || JSON.parse(JSON.stringify(PADRAO_FILTROS)));
+  // 22/12/2026 (Fragoso): sem De/Até; o período lido do PMO sai do filtro de Data (padrão: Esta semana).
+  const condicoesData = (b, acc = []) => { b.itens.forEach((i) => i.grupo ? condicoesData(i, acc) : (i.campo === "data" && acc.push(i))); return acc; };
+  if (!condicoesData(filtros).length) {
+    const g = filtros.itens.find((i) => i.grupo);
+    (g ? g.itens : filtros.itens).splice(1, 0, { campo: "data", op: "e", valores: ["esta_semana"] });
+  }
+  const MAX_DIAS = 93;
+  function periodoCarga() {
+    const somaDias = (d, n) => { const x = new Date(d + "T00:00"); x.setDate(x.getDate() + n); return iso(x); };
+    let ini = null, fim = null, aviso = "";
+    for (const c of condicoesData(filtros)) {
+      if (c.op !== "e" || ["qualquer", "sem_data"].includes(c.valores?.[0])) continue;
+      const fx = faixaData(c.valores || []); if (!fx) continue;
+      let [a, b] = fx;
+      if (a < "1900") a = null; if (b > "9000") b = null;
+      if (!a && !b) continue;
+      if (!a) a = somaDias(b, -(MAX_DIAS - 1));
+      if (!b) b = somaDias(a, MAX_DIAS - 1);
+      ini = !ini || a < ini ? a : ini; fim = !fim || b > fim ? b : fim;
+    }
+    if (!ini) { const h = new Date(); const seg = new Date(h); seg.setDate(h.getDate() - ((h.getDay() + 6) % 7));
+      ini = iso(seg); fim = somaDias(ini, 6); aviso = "sem filtro de Data: lendo esta semana"; }
+    const dias = Math.round((new Date(fim + "T00:00") - new Date(ini + "T00:00")) / 864e5) + 1;
+    if (dias > MAX_DIAS) { fim = somaDias(ini, MAX_DIAS - 1); aviso = `o PMO lê no máximo ${MAX_DIAS} dias por vez`; }
+    return { ini, fim, aviso };
+  }
+  function definirData(modo) {
+    const c = condicoesData(filtros).find((x) => x.op === "e");
+    if (c) c.valores = [modo];
+    else { const g = filtros.itens.find((i) => i.grupo); (g ? g.itens : filtros.itens).push({ campo: "data", op: "e", valores: [modo] }); }
+    gravar("filtros", filtros); painelFiltros(); $("#btn-filtros").textContent = `⛃ ${contarFiltros(filtros)} filtro(s)`;
+  }
+  const vaz = (x) => x == null || x === "";
+  function testa(c, t) {
+    const def = CAMPOS_F[c.campo]; if (!def) return true;
+    const x = def.v(t), vs = c.valores || [];
+    if (def.tipo === "data") return testaData(c, t, x);
+    switch (c.op) {
+      case "config": return !vaz(x);
+      case "nao_config": return vaz(x);
+      case "e": return !vs.length || (def.tipo === "data" ? x === vs[0] : vs.includes(x));
+      case "nao_e": return !vs.length || !vs.includes(x);
+      case "contem": return !vs[0] || normalizar(x).includes(normalizar(vs[0]));
+      case "nao_contem": return !vs[0] || !normalizar(x).includes(normalizar(vs[0]));
+      case "antes": return !vs[0] || (!vaz(x) && x < vs[0]);
+      case "depois": return !vs[0] || (!vaz(x) && x > vs[0]);
+      case "entre": return (!vs[0] || (!vaz(x) && x >= vs[0])) && (!vs[1] || (!vaz(x) && x <= vs[1]));
+      case "igual": return vs[0] === "" || vs[0] == null || +x === +vs[0];
+      case "maior": return vs[0] === "" || vs[0] == null || (!vaz(x) && +x > +vs[0]);
+      case "menor": return vs[0] === "" || vs[0] == null || (!vaz(x) && +x < +vs[0]);
+    }
+    return true;
+  }
+  const avalia = (bloco, t) => { const r = bloco.itens.map((i) => i.grupo ? avalia(i, t) : testa(i, t));
+    return !r.length || (bloco.conj === "OU" ? r.some(Boolean) : r.every(Boolean)); };
+  const passaFiltros = (t) => avalia(filtros, t);
+  const contarFiltros = (b) => b.itens.reduce((n, i) => n + (i.grupo ? contarFiltros(i) : 1), 0);
+
+  function opcoesDoCampo(campo) {
+    const def = CAMPOS_F[campo];
+    const vistos = tarefas.map((t) => def.v(t)).filter((x) => !vaz(x));
+    const fix = def.fixas ? def.fixas() : [];
+    return [...new Set([...fix, ...vistos.sort((a, b) => String(a).localeCompare(String(b), "pt-BR"))])];
+  }
+  function htmlCondicao(c, caminho, conjTxt) {
+    const def = CAMPOS_F[c.campo] || CAMPOS_F.responsavel;
+    const campos = Object.entries(CAMPOS_F).map(([k, d]) => `<option value="${k}" ${k === c.campo ? "selected" : ""}>${esc(d.rotulo)}</option>`).join("");
+    const ops = OPS[def.tipo].map(([k, r]) => `<option value="${k}" ${k === c.op ? "selected" : ""}>${esc(r)}</option>`).join("");
+    let valor = "";
+    if (!["config", "nao_config"].includes(c.op)) {
+      if (def.tipo === "lista") {
+        const vs = c.valores || [];
+        valor = `<details class="fvalores"><summary>${vs.length ? esc(vs.join(", ")) : "Escolha…"}</summary><div class="opcoes">` +
+          opcoesDoCampo(c.campo).map((o) => `<label><input type="checkbox" data-valor value="${esc(o)}" ${vs.includes(o) ? "checked" : ""}>${esc(o)}</label>`).join("") + `</div></details>`;
+      } else if (def.tipo === "data") {
+        const vs = c.valores || [], modo = vs[0] || "";
+        valor = `<select data-dmodo><option value="">Escolha…</option>${MODOS_DATA.map(([k, r]) => `<option value="${k}" ${k === modo ? "selected" : ""}>${r}</option>`).join("")}</select>` +
+          (COM_DATA.includes(modo) ? `<input type="date" data-d1 value="${esc(vs[1] || "")}">` : "") +
+          (COM_N.includes(modo) ? `<input type="number" min="1" step="1" data-d1 value="${esc(vs[1] || "7")}" style="min-width:70px;width:80px"> dias` : "") +
+          (modo === "periodo" ? `<input type="date" data-d1 value="${esc(vs[1] || "")}"> até <input type="date" data-d2 value="${esc(vs[2] || "")}">` : "");
+        const fx = faixaData(vs);
+        if (fx && !["data", "periodo", "antes_data", "apos_data", "atraso", "mais_tarde"].includes(modo)) valor += ` <small style="color:var(--suave)">${dataBR(fx[0])}${fx[0] !== fx[1] ? " a " + dataBR(fx[1]) : ""}</small>`;
+      } else valor = `<input ${def.tipo === "numero" ? 'type="number" step="0.5"' : ""} data-v0 value="${esc(c.valores?.[0] ?? "")}" placeholder="valor">`;
+    }
+    return `<div class="flinha" data-cam="${caminho}">${conjTxt}<select data-fcampo>${campos}</select><select data-fop>${ops}</select>${valor}
+      <button class="lixo" data-fapagar title="Remover" type="button">🗑</button></div>`;
+  }
+  function htmlConj(bloco, i, caminhoBloco) {
+    if (i === 0) return `<span class="conj">Onde</span>`;
+    if (i === 1) return `<select class="conj" data-fconj="${caminhoBloco}"><option ${bloco.conj === "E" ? "selected" : ""}>E</option><option ${bloco.conj === "OU" ? "selected" : ""}>OU</option></select>`;
+    return `<span class="conj">${bloco.conj}</span>`;
+  }
+  function painelFiltros() {
+    const p = $("#painel-filtros");
+    if (!p.classList.contains("aberto")) return;
+    let html = `<div class="cab">Filtros <span class="espaco" style="flex:1"></span>
+      <button class="btn pequeno secundario" data-facao="padrao" type="button">Restaurar padrão da view</button>
+      <button class="btn pequeno perigo" data-facao="apagar" type="button">Apagar tudo</button></div>`;
+    filtros.itens.forEach((it, i) => {
+      if (!it.grupo) { html += htmlCondicao(it, `${i}`, htmlConj(filtros, i, "")); return; }
+      html += `<div class="flinha" data-cam="${i}">${htmlConj(filtros, i, "")}<div class="fgrupo">` +
+        it.itens.map((c, j) => htmlCondicao(c, `${i}.${j}`, htmlConj(it, j, `${i}`))).join("") +
+        `<div class="flinha"><button class="btn pequeno secundario" data-facao="mais-no-grupo" data-grupo="${i}" type="button">+ Adicionar filtro agrupado</button></div></div>
+        <button class="lixo" data-fapagar-grupo title="Remover grupo" type="button">🗑</button></div>`;
+    });
+    html += `<p style="font-size:12px;color:var(--suave);margin:4px 0 8px">O filtro de Data também define o período lido do PMO (no máximo 93 dias). Ao mudar a Data para fora do que já foi lido, a tela lê de novo sozinha.</p>`;
+    html += `<div class="acoes" style="margin:6px 0 0"><button class="btn pequeno" data-facao="mais" type="button">+ Adicionar filtro</button>
+      <button class="btn pequeno secundario" data-facao="grupo" type="button">+ Adicionar grupo</button></div>`;
+    p.innerHTML = html;
+  }
+  function itemDe(cam) { const [a, b] = cam.split(".").map(Number); return b == null ? { lista: filtros.itens, i: a } : { lista: filtros.itens[a].itens, i: b }; }
+  function mudouFiltros(redesenharPainel = true) {
+    filtros.itens = filtros.itens.filter((i) => !i.grupo || i.itens.length);
+    gravar("filtros", filtros);
+    $("#btn-filtros").textContent = `⛃ ${contarFiltros(filtros)} filtro(s)`;
+    if (redesenharPainel) painelFiltros();
+    desenhar();
+    conferirPeriodo();
+  }
+  let lido = null, timerPeriodo = null;
+  function conferirPeriodo() {
+    const p = periodoCarga();
+    $("#periodo-lido").textContent = `Período lido do PMO: ${lido ? `${dataBR(lido[0])} a ${dataBR(lido[1])}` : "—"}${p.aviso ? ` · ${p.aviso}` : ""}`;
+    if (!lido || (p.ini >= lido[0] && p.fim <= lido[1])) return;
+    clearTimeout(timerPeriodo);
+    timerPeriodo = setTimeout(() => { if (!acompanhando) carregar(false); }, 1200);   // filtro de Data saiu do período lido: lê de novo
+  }
+  $("#btn-filtros").onclick = () => { $("#painel-filtros").classList.toggle("aberto"); painelFiltros(); };
+  $("#painel-filtros").addEventListener("change", (e) => {
+    const el = e.target;
+    if (el.matches("[data-fconj]")) { const cam = el.dataset.fconj; (cam === "" ? filtros : filtros.itens[+cam]).conj = el.value; return mudouFiltros(); }
+    const linha = el.closest(".flinha[data-cam]"); if (!linha) return;
+    const { lista, i } = itemDe(linha.dataset.cam), c = lista[i];
+    if (el.matches("[data-fcampo]")) { c.campo = el.value; c.op = OPS[CAMPOS_F[c.campo].tipo][0][0]; c.valores = []; return mudouFiltros(); }
+    if (el.matches("[data-fop]")) { c.op = el.value; if (!["lista", "data"].includes(CAMPOS_F[c.campo].tipo)) c.valores = []; return mudouFiltros(); }
+    if (el.matches("[data-valor]")) { c.valores = $$("[data-valor]:checked", linha).map((x) => x.value);
+      $("summary", linha).textContent = c.valores.length ? c.valores.join(", ") : "Escolha…"; return mudouFiltros(false); }
+    if (el.matches("[data-dmodo]")) { c.valores = COM_N.includes(el.value) ? [el.value, "7"] : [el.value]; return mudouFiltros(); }
+    if (el.matches("[data-d1]")) { c.valores = [c.valores?.[0], el.value, c.valores?.[2] || ""]; return mudouFiltros(COM_N.includes(c.valores[0])); }
+    if (el.matches("[data-d2]")) { c.valores = [c.valores?.[0], c.valores?.[1] || "", el.value]; return mudouFiltros(false); }
+    if (el.matches("[data-v0]")) { c.valores = [el.value, c.valores?.[1] || ""]; return mudouFiltros(false); }
+    if (el.matches("[data-v1]")) { c.valores = [c.valores?.[0] || "", el.value]; return mudouFiltros(false); }
+  });
+  $("#painel-filtros").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const nova = () => ({ campo: "experience", op: "nao_e", valores: [] });
+    if (b.matches("[data-fapagar]")) { const { lista, i } = itemDe(b.closest(".flinha").dataset.cam); lista.splice(i, 1); }
+    else if (b.matches("[data-fapagar-grupo]")) filtros.itens.splice(+b.closest(".flinha").dataset.cam, 1);
+    else if (b.dataset.facao === "mais") filtros.itens.push(nova());
+    else if (b.dataset.facao === "grupo") filtros.itens.push({ grupo: true, conj: "E", itens: [nova()] });
+    else if (b.dataset.facao === "mais-no-grupo") filtros.itens[+b.dataset.grupo].itens.push(nova());
+    else if (b.dataset.facao === "apagar") filtros = { conj: "E", itens: [] };
+    else if (b.dataset.facao === "padrao") filtros = JSON.parse(JSON.stringify(PADRAO_FILTROS));
+    else return;
+    mudouFiltros();
+  });
+  document.addEventListener("click", (e) => { $$(".fvalores[open]").forEach((d) => { if (!d.contains(e.target)) d.open = false; }); });
+
+  // ---------------------------------------------------------------- largura das colunas (arrastar a borda do título)
+  const LARG_PADRAO = { modulo: 130, parceiro: 150, demanda: 200, fase: 110, detalhamento: 280, tem_os: 70, lista: 186, responsavel: 170, nome: 260, data: 100, periodo: 92, experience: 120, etapa: 200, apontamento: 140,
+    agendamento: 110, agenda: 150, usuario: 150, status: 100, horas: 60 };
+  let larguras = { ...LARG_PADRAO, ...ler("larguras", {}) };
+  function aplicarLarguras() {
+    $("#colunas").innerHTML = `<col style="width:34px">` + VIS().map((c) => `<col data-col="${c.id}" style="width:${larguras[c.id] || 120}px">`).join("");
+    $("#tabela").style.width = `${34 + VIS().reduce((n, c) => n + (larguras[c.id] || 120), 0)}px`;
+  }
+  $("#cabecalho-tabela").addEventListener("mousedown", (e) => {
+    const alca = e.target.closest(".alca"); if (!alca) return;
+    e.preventDefault(); e.stopPropagation();
+    const col = alca.parentElement.dataset.col, x0 = e.clientX, w0 = larguras[col] || 120;
+    alca.classList.add("ativa");
+    const mover = (ev) => { larguras[col] = Math.max(40, Math.round(w0 + ev.clientX - x0)); aplicarLarguras(); };
+    const soltar = () => { alca.classList.remove("ativa"); document.removeEventListener("mousemove", mover); document.removeEventListener("mouseup", soltar);
+      gravar("larguras", larguras); arrastou = Date.now(); };
+    document.addEventListener("mousemove", mover); document.addEventListener("mouseup", soltar);
+  });
+  let arrastou = 0;
+  $("#cabecalho-tabela").addEventListener("dblclick", (e) => { const alca = e.target.closest(".alca"); if (!alca) return;
+    larguras[alca.parentElement.dataset.col] = LARG_PADRAO[alca.parentElement.dataset.col]; aplicarLarguras(); gravar("larguras", larguras); });
+
+  // ---------------------------------------------------------------- ordenação em vários níveis (vazios sempre no fim)
+  const vazio = (x) => x == null || x === "";
+  function comparar(a, b) {
+    for (const n of niveis) {
+      const f = COL[n.col].chave, x = f(a), y = f(b);
+      if (vazio(x) && vazio(y)) continue;
+      if (vazio(x)) return 1;
+      if (vazio(y)) return -1;
+      const c = typeof x === "string" ? x.localeCompare(y, "pt-BR", { sensitivity: "base" }) : x - y;
+      if (c) return c * n.dir;
+    }
+    return (ordemCriacao.get(a.id) ?? 0) - (ordemCriacao.get(b.id) ?? 0);
+  }
+  function clicarColuna(col, shift) {
+    const i = niveis.findIndex((n) => n.col === col);
+    if (shift) {
+      if (i < 0) niveis.push({ col, dir: 1 }); else niveis[i].dir *= -1;
+    } else if (niveis.length === 1 && i === 0) {
+      if (niveis[0].dir === 1) niveis[0].dir = -1; else niveis = [];
+    } else niveis = [{ col, dir: 1 }];
+    gravar("ordem", niveis); desenhar();
+  }
+
+  // ---------------------------------------------------------------- desenho
+  function cabecalho() {
+    $("#cabecalho-tabela").innerHTML = `<th></th>` + VIS().map((c) => {
+      const i = niveis.findIndex((n) => n.col === c.id);
+      const marca = i < 0 ? "" : `<span class="nivel">${niveis[i].dir === 1 ? "↑" : "↓"}${niveis.length > 1 ? i + 1 : ""}</span>`;
+      return `<th data-col="${c.id}" draggable="true" title="${esc(c.rotulo)} · arraste para mover a coluna">${esc(c.rotulo)}${marca}<span class="alca" title="Arraste para mudar a largura · duplo clique volta ao padrão"></span></th>`;
+    }).join("");
+  }
+
+  function kpis(v) {
+    const cont = (f) => v.filter(f).length;
+    const k = [["Tarefas", v.length], ["Não lançado", cont((t) => t.experience === "Não lançado")], ["Alterar", cont((t) => t.experience === "Alterar")],
+      ["Cancelado", cont((t) => t.experience === "Cancelado")], ["Realocar", cont((t) => t.experience === "Realocar")],
+      ["Experience vazio", cont((t) => !t.experience)], ["Parceiros", new Set(v.map((t) => t.parceiro)).size]];
+    $("#kpis").innerHTML = k.map(([r, n]) => `<div class="kpi"><b>${n}</b><span>${r}</span></div>`).join("");
+  }
+
+  function desenhar() {
+    cabecalho();
+    const v = filtradas();
+    kpis(v);
+    const ncol = VIS().length + 1;
+    if (!tarefas.length) return;
+    if (!v.length) { $("#corpo").innerHTML = `<tr><td colspan="${ncol}" class="vazio-tabela">Nenhuma tarefa com esses filtros.</td></tr>`; return; }
+    const linhaHtml = (t, i) => `<tr data-id="${esc(t.id)}" class="${saiu.has(t.id) ? "saiu" : ""}" title="${saiu.has(t.id) ? "Não entra mais no filtro; some no próximo Atualizar" : ""}"><td class="num">${i + 1}</td>${VIS().map((c) => `<td data-col="${c.id}" class="${c.ed ? "ed" : ""}">${c.html(t)}</td>`).join("")}</tr>`;
+    let html = "";
+    const gc = agrupar && COL[agrupar.col];
+    if (!gc) {   // Agrupar por: Nenhum
+      html = v.slice().sort(comparar).map(linhaHtml).join("");
+    } else {
+      const grupos = new Map();
+      v.forEach((t) => { const k = chaveGrupo(gc, t); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(t); });
+      const nomes = [...grupos.keys()].sort((a, b) => {
+        if (a === VAZIO) return 1; if (b === VAZIO) return -1;
+        const x = gc.chave(grupos.get(a)[0]), y = gc.chave(grupos.get(b)[0]);
+        const c = vaz(x) || vaz(y) ? a.localeCompare(b, "pt-BR", { sensitivity: "base" })
+          : typeof x === "string" ? x.localeCompare(y, "pt-BR", { sensitivity: "base" }) : x - y;
+        return c * agrupar.dir;
+      });
+      for (const g of nomes) {
+        const lista = grupos.get(g).sort(comparar), fechado = recolhidos.has(g);
+        const rot = g === VAZIO ? `<span class="cor" style="background:#6b7280">Vazio</span>`
+          : gc.id === "parceiro" ? etiqueta(g, corParceiro(g)) : (gc.id === "nome" ? `<b>${esc(g)}</b>` : (gc.html(lista[0]) || esc(g)));
+        html += `<tr class="grupo" data-grupo="${esc(g)}"><td colspan="${ncol}"><span class="seta">${fechado ? "▸" : "▾"}</span>${rot} &nbsp;${lista.length}</td></tr>`;
+        if (!fechado) html += lista.map(linhaHtml).join("");
+      }
+    }
+    $("#corpo").innerHTML = html;
+    painelOrdem();
+  }
+
+  // ---------------------------------------------------------------- Agrupar por (igual ao ClickUp)
+  const VAZIO = "\u0000vazio";
+  const _tmp = document.createElement("div");
+  function chaveGrupo(c, t) {
+    if (c.id === "parceiro") return t.parceiro || VAZIO;
+    if (c.id === "nome") return t.nome || VAZIO;
+    _tmp.innerHTML = c.html(t); const txt = _tmp.textContent.trim();
+    return txt || VAZIO;
+  }
+  let agrupar = (() => { try { const r = localStorage.getItem("bpms-pmo-lancar-agrupar"); return r === null ? { col: "parceiro", dir: 1 } : JSON.parse(r); }
+    catch (e) { return { col: "parceiro", dir: 1 }; } })();
+  function painelAgrupar() {
+    const campos = [["", "Nenhum"], ...COLS.map((c) => [c.id, c.rotulo])];
+    $("#agrupar-painel").innerHTML = `<div style="color:var(--suave);font-size:13px;margin-bottom:8px">Agrupar por</div>
+      <div class="flinha" style="margin:0"><select id="agrupar-campo">${campos.map(([k, r]) => `<option value="${k}" ${k === (agrupar?.col || "") ? "selected" : ""}>${esc(r)}</option>`).join("")}</select>
+      <select id="agrupar-dir" ${agrupar ? "" : "disabled"}><option value="1" ${agrupar?.dir !== -1 ? "selected" : ""}>Crescente</option><option value="-1" ${agrupar?.dir === -1 ? "selected" : ""}>Decrescente</option></select>
+      <button class="lixo" id="agrupar-tirar" title="Não agrupar" type="button">🗑</button></div>`;
+    $("#agrupar-resumo").textContent = `▤ ${agrupar ? COL[agrupar.col]?.rotulo || "Parceiro" : "Sem agrupamento"}`;
+  }
+  function mudouAgrupar() { gravar("agrupar", agrupar); recolhidos = new Set(); painelAgrupar(); desenhar(); }
+  $("#agrupar-painel").addEventListener("change", (e) => {
+    if (e.target.id === "agrupar-campo") agrupar = e.target.value ? { col: e.target.value, dir: agrupar?.dir || 1 } : null;
+    if (e.target.id === "agrupar-dir" && agrupar) agrupar.dir = +e.target.value;
+    mudouAgrupar();
+  });
+  $("#agrupar-painel").addEventListener("click", (e) => { if (e.target.closest("#agrupar-tirar")) { agrupar = null; mudouAgrupar(); } });
+  document.addEventListener("click", (e) => { if ($("#agrupar-menu").open && document.contains(e.target) && !e.target.closest("#agrupar-menu")) $("#agrupar-menu").open = false; });
+
+  // ---------------------------------------------------------------- painel "Ordenar"
+  function painelOrdem() {
+    const p = $("#painel-ordem");
+    if (!p.classList.contains("aberto")) return;
+    const opc = (sel) => COLS.map((c) => `<option value="${c.id}" ${c.id === sel ? "selected" : ""}>${esc(c.rotulo)}</option>`).join("");
+    p.innerHTML = niveis.map((n, i) => `<div class="nivel-linha" data-i="${i}"><b>${i + 1}º</b>
+        <select data-campo>${opc(n.col)}</select>
+        <select data-dir><option value="1" ${n.dir === 1 ? "selected" : ""}>Crescente ↑</option><option value="-1" ${n.dir === -1 ? "selected" : ""}>Decrescente ↓</option></select>
+        <button class="btn pequeno secundario" data-acao="subir" ${i ? "" : "disabled"} type="button">▲</button>
+        <button class="btn pequeno secundario" data-acao="descer" ${i < niveis.length - 1 ? "" : "disabled"} type="button">▼</button>
+        <button class="btn pequeno secundario" data-acao="tirar" type="button">✕</button></div>`).join("") +
+      `<div class="acoes" style="margin:4px 0 0"><button class="btn pequeno" data-acao="mais" type="button">+ Adicionar ordenação</button>
+        <button class="btn pequeno secundario" data-acao="limpar" type="button">Limpar</button>
+        <button class="btn pequeno secundario" data-acao="padrao" type="button">Restaurar padrão (Data ↑, Período ↑)</button></div>`;
+  }
+  $("#painel-ordem").addEventListener("change", (e) => {
+    const linha = e.target.closest(".nivel-linha"); if (!linha) return;
+    const n = niveis[+linha.dataset.i];
+    if (e.target.matches("[data-campo]")) n.col = e.target.value;
+    if (e.target.matches("[data-dir]")) n.dir = +e.target.value;
+    gravar("ordem", niveis); desenhar();
+  });
+  $("#painel-ordem").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    const linha = b.closest(".nivel-linha"), i = linha ? +linha.dataset.i : -1;
+    if (b.dataset.acao === "subir") [niveis[i - 1], niveis[i]] = [niveis[i], niveis[i - 1]];
+    else if (b.dataset.acao === "descer") [niveis[i + 1], niveis[i]] = [niveis[i], niveis[i + 1]];
+    else if (b.dataset.acao === "tirar") niveis.splice(i, 1);
+    else if (b.dataset.acao === "mais") niveis.push({ col: COLS.find((c) => !niveis.some((n) => n.col === c.id))?.id || "nome", dir: 1 });
+    else if (b.dataset.acao === "limpar") niveis = [];
+    else if (b.dataset.acao === "padrao") niveis = PADRAO_ORDEM.map((n) => ({ ...n }));
+    gravar("ordem", niveis); desenhar();
+  });
+
+  // ---------------------------------------------------------------- filtro de pessoas
+  function montarPessoas() {
+    const mapa = new Map();
+    tarefas.forEach((t) => t.consultor_id && mapa.set(t.consultor_id, t.consultor));
+    pessoas = pessoas.filter((id) => mapa.has(id) || !tarefas.length);
+    const q = normalizar($("#pessoas-busca").value);
+    $("#pessoas-itens").innerHTML = [...mapa].sort((a, b) => a[1].localeCompare(b[1], "pt-BR"))
+      .filter(([, n]) => !q || normalizar(n).includes(q))
+      .map(([id, n]) => `<label><input type="checkbox" value="${esc(id)}" ${pessoas.includes(id) ? "checked" : ""}> ${esc(n)}${n === eu ? " (eu)" : ""}</label>`).join("") || "<small>Nenhum consultor no período.</small>";
+    const nomes = pessoas.map((id) => mapa.get(id)).filter(Boolean);
+    $("#pessoas-resumo").textContent = nomes.length ? nomes.join(", ") : "Todos";
+  }
+  $("#pessoas-itens").onchange = () => { pessoas = $$("#pessoas-itens input:checked").map((i) => i.value); gravar("pessoas", pessoas); montarPessoas(); desenhar(); };
+  $("#pessoas-busca").oninput = montarPessoas;
+  $("#btn-limpar-pessoas").onclick = () => { pessoas = []; gravar("pessoas", pessoas); montarPessoas(); desenhar(); };
+  $("#btn-eu").onclick = () => {
+    const meu = tarefas.find((t) => eu && t.consultor === eu);
+    if (!meu) return toast(eu ? `Nenhuma tarefa de ${eu} no período.` : "Não sei quem é você no PMO ainda. Atualize primeiro.", "erro");
+    pessoas = [meu.consultor_id]; gravar("pessoas", pessoas); montarPessoas(); desenhar();
+  };
+  document.addEventListener("click", (e) => { if ($("#pessoas").open && !e.target.closest("#pessoas")) $("#pessoas").open = false; });
+
+
+  // ---------------------------------------------------------------- edição na célula (grava no PMO)
+  const PERIODOS_LIVRES = ["05h-08h","06h-07h","06h-08h","06h-09h","06h-12h","07h-08h","07h-09h","07h-11h","07h-15h","07h-17h","08h-09h","08h-10h","08h-11h","08h-12h","08h-15h","08h-16h","08h-17h","08h-18h","09h-10h","09h-11h","09h-12h","09h-13h","09h-15h","09h-16h","09h-17h","09h-18h","10h-11h","10h-12h","10h-13h","10h-16h","10h-17h","10h-18h","11h-12h","12h-13h","12h-14h","13h-14h","13h-15h","13h-16h","13h-17h","14h-15h","14h-16h","14h-17h","14h-18h","14h-22h","15h-16h","15h-17h","15h-18h","16h-17h","16h-18h","17h-18h","18h-19h","18h-20h","18h-21h","18h-22h","19h-20h","19h-21h","19h-22h","20h-21h","20h-22h","21h-22h","22h-23h"];
+  const MODALIDADES = [["remoto", "Remoto"], ["interno", "Interno"], ["presencial", "Presencial no Cliente"], ["unidade", "Presencial na Unidade Sankhya"]];
+  async function carregarOpcoes() { if (!opcoesPMO) opcoesPMO = await get("/api/pmo_lancar/opcoes"); return opcoesPMO; }
+  const opt = (v, r, sel) => `<option value="${esc(v)}" ${v === sel ? "selected" : ""}>${esc(r)}</option>`;
+  const valorPeriodo = (t) => t.periodo === "livre" && t.hora_ini ? `livre|${t.hora_ini}|${t.hora_fim}` : t.periodo || "";
+
+  async function abrirEditor(td) {
+    fecharEditor();
+    const t = tarefas.find((x) => x.id === td.closest("tr").dataset.id), col = td.dataset.col;
+    if (!t) return;
+    let campo;
+    try {
+      if (col === "nome") campo = `<input data-v value="${esc(t.nome)}">`;
+      else if (col === "data") campo = `<input data-v type="date" value="${esc(t.data)}">`;
+      else if (col === "responsavel") {
+        const o = await carregarOpcoes();
+        campo = `<select data-v>${o.equipe.map((p) => opt(p.id, p.nome, t.consultor_id)).join("")}</select>`;
+      } else if (col === "periodo") {
+        const atual = valorPeriodo(t);
+        campo = `<select data-v>${opt("manha", "Manhã", atual)}${opt("tarde", "Tarde", atual)}${opt("dia", "Dia todo", atual)}` +
+          PERIODOS_LIVRES.map((p) => { const [a, b] = p.split("-"); return opt(`livre|${a.slice(0, 2)}:00|${b.slice(0, 2)}:00`, p, atual); }).join("") + `</select>`;
+      } else if (col === "experience") campo = `<select data-v>${ORDEM_EXPERIENCE.map((x) => opt(x, x, t.experience)).join("")}</select>`;
+      else if (col === "apontamento") campo = `<select data-v>${ORDEM_APONT.map((x) => opt(x, x, t.apontamento)).join("")}</select>`;
+      else if (col === "agendamento") campo = `<select data-v>${ORDEM_AGEND.map((x) => opt(x, x, t.agendamento)).join("")}</select>`;
+      else if (col === "agenda") campo = `<select data-v>${MODALIDADES.map(([v, r]) => opt(v, r, t.modalidade)).join("")}</select>`;
+      else if (col === "etapa") {
+        const o = await carregarOpcoes();
+        const modelo = (t.etapa || "").match(/^(\d+) - /)?.[1];
+        const todas = [...new Set([t.etapa, ...o.etapas].filter(Boolean))];
+        const doModelo = todas.filter((e) => modelo ? e.startsWith(modelo + " - ") : !/^\d+ - /.test(e));
+        const outras = todas.filter((e) => !doModelo.includes(e));
+        campo = `<select data-v><optgroup label="${modelo ? `Modelo ${modelo}` : "Avulsas"}">${doModelo.map((e) => opt(e, e, t.etapa)).join("")}</optgroup>` +
+          `<optgroup label="Outras (podem dar Erro no Sync)">${outras.map((e) => opt(e, e, t.etapa)).join("")}</optgroup></select>`;
+      } else return;
+    } catch (e) { return toast(e.message, "erro"); }
+    const ed = document.createElement("div");
+    ed.className = "editor"; ed.id = "editor";
+    ed.innerHTML = `${campo}<button class="btn pequeno" data-gravar type="button">Gravar</button><button class="btn pequeno secundario" data-cancelar type="button">Esc</button>`;
+    const r = td.getBoundingClientRect();
+    ed.style.left = `${r.left + window.scrollX}px`; ed.style.top = `${r.bottom + window.scrollY + 2}px`;
+    document.body.append(ed);
+    const inp = $("[data-v]", ed); inp.focus(); if (inp.select && inp.tagName === "INPUT") inp.select();
+    const gravarJa = () => gravarCelula(t, col, inp.value, td);
+    $("[data-gravar]", ed).onclick = gravarJa;
+    $("[data-cancelar]", ed).onclick = fecharEditor;
+    ed.onkeydown = (e) => { if (e.key === "Escape") fecharEditor(); if (e.key === "Enter") { e.preventDefault(); gravarJa(); } };
+  }
+  function fecharEditor() { $("#editor")?.remove(); }
+  document.addEventListener("mousedown", (e) => { if ($("#editor") && !e.target.closest("#editor") && !e.target.closest("td.ed")) fecharEditor(); });
+
+  function camposDe(col, v) {
+    if (col === "nome") return { nome: v.trim() };
+    if (col === "data") return { data: v };
+    if (col === "responsavel") return { responsavel_id: v };
+    if (col === "periodo") { if (v.startsWith("livre|")) { const [, a, b] = v.split("|"); return { periodo: "livre", hora_ini: a, hora_fim: b }; } return { periodo: v }; }
+    if (col === "agenda") return { modalidade: v };
+    return { [col]: v };
+  }
+
+  async function gravarCelula(t, col, v, td, mesmoAssim = false) {
+    const campos = camposDe(col, v);
+    if (col === "nome" && !campos.nome) return toast("O título não pode ficar vazio.", "erro");
+    if (col === "data" && !campos.data) return toast("Informe a data.", "erro");
+    const iguais = Object.entries(campos).every(([k, x]) => (k === "responsavel_id" ? t.consultor_id : t[k]) === x);
+    fecharEditor();
+    if (iguais) return;
+    td.classList.add("salvando"); const antes = td.innerHTML; td.innerHTML = "salvando…";
+    try {
+      const r = await post("/api/pmo_lancar/alterar", { id: t.id, campos, atualizado_em: t.atualizado_em, mesmo_assim: mesmoAssim, confirmar: true });
+      Object.assign(t, r.tarefa);
+      fixas.add(t.id);
+      const passa = passaFiltros(t);
+      passa ? saiu.delete(t.id) : saiu.add(t.id);
+      if (r.nao_gravou?.length) toast(`O PMO não gravou: ${r.nao_gravou.join(", ")}.`, "erro");
+      else toast(r.experience_auto_alterar ? "Gravado no PMO. Experience marcado como Alterar para o Sync atualizar." : "Gravado no PMO.", "ok");
+      desenhar();
+    } catch (e) {
+      td.classList.remove("salvando"); td.innerHTML = antes;
+      if (e.status === 409 && e.dados?.tarefa) {
+        Object.assign(t, e.dados.tarefa); desenhar();
+        const ok = await BPMS.confirmar("Tarefa alterada por outra pessoa", `<p>${esc(e.message)}</p><p>A linha já mostra o valor atual. Gravar a sua alteração mesmo assim?</p>`, { botao: "Gravar mesmo assim" });
+        if (ok) { const novoTd = $(`tr[data-id="${CSS.escape(t.id)}"] td[data-col="${col}"]`); if (novoTd) gravarCelula(t, col, v, novoTd, true); }
+      } else toast(e.message, "erro");
+    }
+  }
+
+  // ---------------------------------------------------------------- incluir/retirar colunas
+  function montarColunas() {
+    const lista = COLS_ORD();
+    $("#colunas-itens").innerHTML = lista.map((c, i) => `<label style="justify-content:space-between" draggable="true" data-arrastar="${c.id}" title="Arraste para cima ou para baixo"><span><span style="cursor:grab;color:var(--suave)">⠿</span> <input type="checkbox" value="${c.id}" ${ocultas.includes(c.id) ? "" : "checked"}> ${esc(c.rotulo)}</span>
+      <span><button class="lixo" data-mover="-1" data-id="${c.id}" ${i ? "" : "disabled"} title="Subir (vai para a esquerda na tabela)" type="button">▲</button><button class="lixo" data-mover="1" data-id="${c.id}" ${i < lista.length - 1 ? "" : "disabled"} title="Descer (vai para a direita na tabela)" type="button">▼</button></span></label>`).join("");
+  }
+  $("#colunas-itens").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-mover]"); if (!b) return;
+    e.preventDefault();
+    const i = ordemCols.indexOf(b.dataset.id), j = i + +b.dataset.mover;
+    if (j < 0 || j >= ordemCols.length) return;
+    [ordemCols[i], ordemCols[j]] = [ordemCols[j], ordemCols[i]];
+    gravarOrdemCols(); aplicarLarguras(); desenhar(); montarColunas();
+  });
+  // arrastar a coluna para cima/baixo na lista do painel "Colunas"
+  let arrastandoItem = null;
+  $("#colunas-itens").addEventListener("dragstart", (e) => { const l = e.target.closest("[data-arrastar]"); if (!l) return; arrastandoItem = l.dataset.arrastar; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", arrastandoItem); });
+  $("#colunas-itens").addEventListener("dragover", (e) => { if (arrastandoItem && e.target.closest("[data-arrastar]")) e.preventDefault(); });
+  $("#colunas-itens").addEventListener("drop", (e) => {
+    const l = e.target.closest("[data-arrastar]"); if (!l || !arrastandoItem) return;
+    e.preventDefault(); const r = l.getBoundingClientRect();
+    moverColuna(arrastandoItem, l.dataset.arrastar, e.clientY > r.top + r.height / 2); arrastandoItem = null;
+  });
+  $("#colunas-itens").addEventListener("dragend", () => { arrastandoItem = null; });
+  // arrastar o título da coluna para outra posição
+  let arrastandoCol = null;
+  $("#cabecalho-tabela").addEventListener("dragstart", (e) => {
+    const th = e.target.closest("th[data-col]"); if (!th || e.target.closest(".alca")) return e.preventDefault();
+    arrastandoCol = th.dataset.col; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", arrastandoCol);
+  });
+  $("#cabecalho-tabela").addEventListener("dragover", (e) => { if (arrastandoCol && e.target.closest("th[data-col]")) e.preventDefault(); });
+  $("#cabecalho-tabela").addEventListener("drop", (e) => {
+    const th = e.target.closest("th[data-col]"); if (!th || !arrastandoCol) return;
+    e.preventDefault();
+    const r = th.getBoundingClientRect();
+    moverColuna(arrastandoCol, th.dataset.col, e.clientX > r.left + r.width / 2);
+    arrastandoCol = null; arrastou = Date.now();
+  });
+  $("#cabecalho-tabela").addEventListener("dragend", () => { arrastandoCol = null; });
+  $("#colunas-itens").onchange = () => {
+    const marcadas = $$("#colunas-itens input:checked").map((i) => i.value);
+    if (!marcadas.length) { toast("Deixe pelo menos uma coluna.", "erro"); return montarColunas(); }
+    ocultas = COLS.map((c) => c.id).filter((id) => !marcadas.includes(id));
+    try { localStorage.setItem("bpms-pmo-lancar-ocultas", JSON.stringify(ocultas)); } catch (e) { /* sem storage */ }
+    aplicarLarguras(); desenhar();
+  };
+  $("#btn-colunas-padrao").onclick = () => { ocultas = OCULTAS_PADRAO.slice(); ordemCols = COLS.map((c) => c.id);
+    try { localStorage.removeItem("bpms-pmo-lancar-ocultas"); localStorage.removeItem("bpms-pmo-lancar-ordem-colunas"); } catch (e) { /* */ }
+    montarColunas(); aplicarLarguras(); desenhar(); };
+  document.addEventListener("click", (e) => { if ($("#colunas-menu").open && document.contains(e.target) && !e.target.closest("#colunas-menu")) $("#colunas-menu").open = false; });
+  montarColunas();
+
+  // ---------------------------------------------------------------- carga
+  function aplicar(e) {
+    tarefas = e.tarefas || [];
+    eu = e.eu;
+    ordemCriacao = new Map(tarefas.map((t, i) => [t.id, i]));
+    fixas = new Set(); saiu = new Set();
+    if (e.periodo) lido = e.periodo.map((x) => x.split("/").reverse().join("-"));
+    conferirPeriodo();
+    montarPessoas();
+    painelFiltros();
+    $("#rodape-tabela").textContent = e.atualizado ? `Lido do PMO em ${e.atualizado} (período ${e.periodo.join(" a ")}; ${e.lidas_agora} tarefa(s) relidas agora) · clique no nome para abrir no ClickUp` : "";
+    desenhar();
+  }
+  let acompanhando = false;
+  async function acompanhar() {
+    if (acompanhando) return; acompanhando = true;
+    $("#btn-atualizar").disabled = $("#btn-tudo").disabled = true;
+    $("#progresso").hidden = false;
+    try {
+      for (;;) {
+        const e = await get("/api/pmo_lancar/estado");
+        $("#progresso-texto").textContent = `${e.fase || "Lendo…"} ${e.total ? `${e.feitas} de ${e.total} (o PMO aceita 60 leituras por minuto)` : ""}`;
+        $("#progresso-barra").style.width = e.total ? `${Math.round(100 * e.feitas / e.total)}%` : "5%";
+        if (!e.rodando) {
+          if (e.erro) toast(e.erro, "erro");
+          else aplicar(await get("/api/pmo_lancar/estado?tarefas=1"));
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    } catch (err) { toast(err.message, "erro"); }
+    finally { acompanhando = false; $("#progresso").hidden = true; $("#btn-atualizar").disabled = $("#btn-tudo").disabled = false; }
+  }
+  async function carregar(tudo) {
+    const p = periodoCarga();
+    try { await post("/api/pmo_lancar/carregar", { de: p.ini, ate: p.fim, tudo }); acompanhar(); }
+    catch (e) { toast(e.message, "erro"); if (/token/i.test(e.message)) $("#conexao").hidden = false; }
+  }
+
+  // ---------------------------------------------------------------- eventos
+  $("#cabecalho-tabela").onclick = (e) => { if (e.target.closest(".alca") || Date.now() - arrastou < 300) return; const th = e.target.closest("th[data-col]"); if (th) clicarColuna(th.dataset.col, e.shiftKey); };
+  $("#corpo").onclick = (e) => {
+    if (e.target.closest("a")) return;
+    const td = e.target.closest("td.ed"); if (td) return abrirEditor(td);
+    const tr = e.target.closest("tr.grupo"); if (!tr) return; const g = tr.dataset.grupo;
+    recolhidos.has(g) ? recolhidos.delete(g) : recolhidos.add(g); desenhar(); };
+  $("#btn-recolher").onclick = () => { const gc = agrupar && COL[agrupar.col]; if (!gc) return; const todos = new Set(filtradas().map((t) => chaveGrupo(gc, t)));
+    recolhidos = recolhidos.size ? new Set() : todos; desenhar(); };
+  $("#btn-ordem").onclick = () => { $("#painel-ordem").classList.toggle("aberto"); painelOrdem(); };
+  ["#busca"].forEach((s) => { $(s).oninput = desenhar; });
+  $("#btn-semana").onclick = () => { definirData("esta_semana"); desenhar(); carregar(false); };
+  $("#btn-mes").onclick = () => { definirData("este_mes"); desenhar(); carregar(false); };
+  $("#btn-atualizar").onclick = () => carregar(false);
+  $("#btn-tudo").onclick = () => carregar(true);
+  $("#btn-token").onclick = async () => {
+    const token = $("#token").value.trim(); if (!token) return toast("Cole o token.", "erro");
+    $("#btn-token").disabled = true;
+    try { const r = await post("/api/credenciais/pmo", { token, confirmar: true }); $("#token").value = ""; $("#conexao").hidden = true;
+      toast(`Token gravado no cofre. Conectado como ${r.usuario || "?"}.`, "ok"); carregar(false); }
+    catch (e) { toast(e.message, "erro"); } finally { $("#btn-token").disabled = false; }
+  };
+
+  // ---------------------------------------------------------------- início
+  aplicarLarguras();
+  painelAgrupar();
+  $("#btn-filtros").textContent = `⛃ ${contarFiltros(filtros)} filtro(s)`;
+  cabecalho();
+  (async () => {
+    try { const c = await get("/api/credenciais/pmo"); if (!c.cadastrado) { $("#conexao").hidden = false; return; } } catch (e) { toast(e.message, "erro"); return; }
+    const e = await get("/api/pmo_lancar/estado?tarefas=1").catch(() => ({}));
+    if (e.rodando) return acompanhar();
+    if (e.tem_dados && e.periodo) {   // já lido nesta sessão do serviço: mostra e não relê sozinho
+      aplicar(e);
+      const p = periodoCarga();
+      if (!(p.ini >= lido[0] && p.fim <= lido[1])) carregar(false);
+    } else carregar(false);
+  })();
+})();
+</script>
+</body>
+</html>

@@ -8,6 +8,15 @@ Formato da versão: **MAIOR.MENOR.CORREÇÃO** (ex.: 1.2.3)
 Cada publicação no GitHub ganha uma versão aqui, a mesma no rodapé das telas e
 uma etiqueta (tag) `vX.Y.Z` no repositório.
 
+## 1.30.0 — 22/12/2026
+- Tela nova "Agrupado p/Lançar (PMO)": recria a view do ClickUp lendo as tarefas do PMO pelo MCP dele (token no cofre do
+  Windows, colado pela própria tela). Período vem do filtro de Data (padrão: esta semana); tarefa sem data não aparece.
+- Filtros no padrão do ClickUp (E/OU, grupos, todas as opções de data), Agrupar por qualquer campo, ordenação em vários
+  níveis, colunas com largura ajustável, mostrar/ocultar e mover (arrastar ou ▲ ▼). Coluna Módulo mostra só o código,
+  porque o PMO não devolve o nome.
+- Edição na célula grava no PMO (prévia + confirmação, confere se a tarefa mudou desde a leitura). Tarefa "Lançado" com
+  Responsável, Data ou Período alterado passa para "Alterar".
+
 ## 1.29.1 — 18/12/2026
 - Experience pelo Sankhya Pass: o login parava na tela "Escolha uma conta" do Google e esperava o clique manual. A Central
   confundia a tela do Google com a do Pass (o endereço do Google leva o do Pass no link de retorno); agora decide pelo site

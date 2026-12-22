@@ -3,7 +3,7 @@
 
 const BPMS = (() => {
   // Versão da Central (mesma do CHANGELOG.md e da tag vX.Y.Z no GitHub) -- atualizar a cada publicação.
-  const VERSAO = "1.29.1";
+  const VERSAO = "1.30.0";
   const TELAS = [
     { id: "inicio", href: "index.html", rotulo: "Início" },
     { id: "lancar", href: "lancar.html", rotulo: "Lançar ClickUp" },
@@ -24,6 +24,7 @@ const BPMS = (() => {
     { id: "melhores_praticas", href: "melhores_praticas.html", rotulo: "Liberação GP de Melhores Práticas" },
     { id: "projetos", href: "projetos.html", rotulo: "Acompanhamento de Projetos" },
     { id: "status_report", href: "status_report.html", rotulo: "Relatório de Status Report" },
+    { id: "pmo_lancar", href: "pmo_lancar.html", rotulo: "Agrupado p/Lançar (PMO)" },
   ];
 
   // 04/11/2026 (Fragoso): ícone de cada módulo, usado no menu do topo e nos cartões do Início
@@ -46,6 +47,7 @@ const BPMS = (() => {
     projetos: '<path d="M4 19h16M4 15l4-4 4 3 7-7"/><circle cx="8" cy="11" r="1"/><circle cx="12" cy="14" r="1"/>',
     melhores_praticas: '<path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9z"/>',
     status_report: '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 17v-3M12 17v-6M15 17v-4"/>',
+    pmo_lancar: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6M7 17h8"/><path d="M17 15l2 2-2 2"/>',
     inicio: '<path d="M3 11l9-8 9 8"/><path d="M5 9.5V21h14V9.5M10 21v-6h4v6"/>',
   };
   const icone = (id) => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${ICONES[id] || ""}</svg>`;
