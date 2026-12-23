@@ -8,6 +8,12 @@ Formato da versão: **MAIOR.MENOR.CORREÇÃO** (ex.: 1.2.3)
 Cada publicação no GitHub ganha uma versão aqui, a mesma no rodapé das telas e
 uma etiqueta (tag) `vX.Y.Z` no repositório.
 
+## 1.30.1 — 23/12/2026
+- Agrupado p/Lançar (PMO): o editor e o filtro de Etapa mostram todas as opções do campo Etapa do ClickUp (antes só as
+  que já apareciam nas tarefas lidas).
+- Agrupado p/Lançar (PMO): botão "Ajustar à tela" (ligado por padrão). Etapa, Name, Agendamento, Agenda, Usuário cliente
+  e Apontamento se ajustam para a tabela caber na janela sem rolagem lateral.
+
 ## 1.30.0 — 22/12/2026
 - Tela nova "Agrupado p/Lançar (PMO)": recria a view do ClickUp lendo as tarefas do PMO pelo MCP dele (token no cofre do
   Windows, colado pela própria tela). Período vem do filtro de Data (padrão: esta semana); tarefa sem data não aparece.

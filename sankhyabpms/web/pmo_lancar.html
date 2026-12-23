@@ -117,6 +117,7 @@
         <details class="pessoas" id="colunas-menu"><summary class="btn secundario pequeno" style="display:inline-flex">▦ Colunas</summary>
           <div class="painel" style="min-width:240px"><div class="itens" id="colunas-itens"></div>
           <div class="acoes" style="margin:6px 0 0"><button class="btn pequeno secundario" id="btn-colunas-padrao" type="button">Restaurar padrão</button></div></div></details>
+        <button class="btn pequeno" id="btn-ajustar" type="button">↔ Ajustar à tela</button>
         <button class="btn secundario pequeno" id="btn-recolher" type="button">Recolher/expandir grupos</button>
         <span class="espaco"></span>
         <span class="ajuda" style="font-size:12px;color:var(--suave)">Clique no título para ordenar · Shift + clique acrescenta nível · arraste o título para mover a coluna e a borda para mudar a largura</span></div></div>
@@ -155,6 +156,9 @@
   const ORDEM_AGENDA = ["presencial", "interno", "remoto", "unidade", ""];
   const COR_ETAPA_AVULSA = { "Atendimento avulso": "#0231E8", "Pequenas entregas": "#5d69f5", "Sustentação": "#f76808", "Personalização / Customização": "#e50000", "Planejamento": "#f9d900", "Deploy Agent": "#FF7FAB" };
   const COR_MODELO = { "58": "#00838F", "59": "#7B1FA2", "63": "#916300", "70": "#2E7D32" };
+  // 22/12/2026: todas as opções do campo Etapa do ClickUp (PMO BP-MS), na ordem do ClickUp. O PMO usa os mesmos nomes.
+  // Antes o editor e o filtro só ofereciam as etapas que já apareciam nas tarefas lidas. Opção nova no ClickUp: incluir aqui.
+  const ETAPAS_CLICKUP = ["Atendimento avulso", "Pequenas entregas", "Sustentação", "Personalização / Customização", "Planejamento", "Deploy Agent", "58 - Gerenciamento do Projeto - 5.0 - Projeto Inicial", "58 - Sintonia Comercial - 5.0 - Projeto Inicial", "58 - Kick off - 5.0 - Projeto Inicial", "58 - Briefing com time implantação - 5.0 - Projeto Inicial", "58 - Elaboração do cronograma preliminar - 5.0 - Projeto Inicial", "58 - Validação do escopo - 5.0 - Projeto Inicial", "58 - Importação de dados - 5.0 - Projeto Inicial", "58 - Configuração em linha - 5.0 - Projeto Inicial", "58 - Auditoria - 5.0 - Projeto Inicial", "58 - Reunião de sensibilização - 5.0 - Projeto Inicial", "58 - Treinamento e validação dos processos - 5.0 - Projeto Inicial", "58 - Simulação integrada - 5.0 - Projeto Inicial", "58 - Dia do Go-live - 5.0 - Projeto Inicial", "58 - Operação assistida - 5.0 - Projeto Inicial", "58 - Sintonia GP x CS x Base Service - 5.0 - Projeto Inicial", "58 - Transição do Cliente x CS - 5.0 - Projeto Inicial", "58 - Conclusão do projeto - 5.0 - Projeto Inicial", "59 - Gerenciamento do Projeto - 5.0 - 2ª fase/Mod.Adicional", "59 - Kick off - 5.0 - 2ª fase/Mod.Adicional", "59 - Elaboração do cronograma preliminar - 5.0 - 2ª fase/Mod.Adicional", "59 - Validação do escopo - 5.0 - 2ª fase/Mod.Adicional", "59 - Configuração em linha - 5.0 - 2ª fase/Mod.Adicional", "59 - Auditoria - 5.0 - 2ª fase/Mod.Adicional", "59 - Treinamento e validação dos processos - 5.0 - 2ª fase/Mod.Adicional", "59 - Simulação integrada - 5.0 - 2ª fase/Mod.Adicional", "59 - Dia do Go-live - 5.0 - 2ª fase/Mod.Adicional", "59 - Operação assistida - 5.0 - 2ª fase/Mod.Adicional", "59 - Conclusão do projeto - 5.0 - 2ª fase/Mod.Adicional", "59 - Integrações - 5.0 - 2ª fase/Mod.Adicional", "63 - Gerenciamento do Projeto - RH - 2a Fase", "63 - Capacitação dos Usuários Chave - RH - 2a Fase", "63 - Sintonia Comercial - RH - 2a Fase", "63 - Kick off - RH - 2a Fase", "63 - Briefing com time implantação - RH - 2a Fase", "63 - Folha | Elaboração cronograma preliminar - RH - 2a Fase", "63 - Folha | Validação do escopo - RH - 2a Fase", "63 - Folha | Importação de dados - RH - 2a Fase", "63 - Folha | Configuração em linha - RH - 2a Fase", "63 - Folha | Reunião de sensibilização - RH - 2a Fase", "63 - Folha | Treinam.Validação processos - RH - 2a Fase", "63 - Folha | Simulação integrada - RH - 2a Fase", "63 - Folha | Dia do Go-live - RH - 2a Fase", "63 - Folha | Operação Assistida - RH - 2a Fase", "63 - Folha | Encerramento - RH - 2a Fase", "63 - Sintonia GP x CS x Base Service - RH - 2a Fase", "63 - Transição do Cliente x CS - RH - 2a Fase", "63 - Conclusão do projeto - RH - 2a Fase", "70 - Gestão da Trilha (Gestão do Projeto) - Trilha do Sucesso", "70 - Check-in (Kickoff) - Trilha do Sucesso", "70 - Bastidores em Ação (Deploy Agent) - Trilha do Sucesso", "70 - Showtime (Entrega Deploy) - Trilha do Sucesso", "70 - Definição do Setlist (Definição do Escopo) - Trilha do Sucesso", "70 - Aprovação do Setlist (Validação do Escopo) - Trilha do Sucesso", "70 - Setup da Trilha (Configuração) - Trilha do Sucesso", "70 - OK da Produção (Homologação) - Trilha do Sucesso", "70 - Liberação do Palco (Agenda de Decisão) - Trilha do Sucesso", "70 - Rodada de Palco (Simulação) - Trilha do Sucesso", "70 - Checagem Final (Preparação Go-live) - Trilha do Sucesso", "70 - Dia da Estreia (Dia do Go-live) - Trilha do Sucesso"];
   const corEtapa = (e) => COR_ETAPA_AVULSA[e] || COR_MODELO[(e || "").split(" ")[0]] || "#6b7280";
   const STATUS_ORDEM = { planejada: 0, em_andamento: 1, pausada: 2, concluida: 3, cancelada: 4 };
   const STATUS_NOME = { planejada: "Planejada", em_andamento: "Em andamento", pausada: "Pausada", concluida: "Concluída", cancelada: "Cancelada" };
@@ -258,7 +262,7 @@
     agenda: { rotulo: "Agenda", tipo: "lista", v: (t) => (AGENDA[t.modalidade || ""] || [t.modalidade])[0], fixas: () => ORDEM_AGENDA.map((k) => AGENDA[k][0]) },
     apontamento: { rotulo: "Apontamento", tipo: "lista", v: (t) => t.apontamento, fixas: () => ORDEM_APONT },
     agendamento: { rotulo: "Agendamento", tipo: "lista", v: (t) => t.agendamento, fixas: () => ORDEM_AGEND },
-    etapa: { rotulo: "Etapa", tipo: "lista", v: (t) => t.etapa },
+    etapa: { rotulo: "Etapa", tipo: "lista", v: (t) => t.etapa, fixas: () => ETAPAS_CLICKUP },
     periodo: { rotulo: "Período", tipo: "lista", v: (t) => periodo(t) || null },
     parceiro: { rotulo: "Parceiro", tipo: "lista", v: (t) => t.parceiro },
     lista: { rotulo: "Listas", tipo: "lista", v: (t) => t.lista },
@@ -501,14 +505,49 @@
   const LARG_PADRAO = { modulo: 130, parceiro: 150, demanda: 200, fase: 110, detalhamento: 280, tem_os: 70, lista: 186, responsavel: 170, nome: 260, data: 100, periodo: 92, experience: 120, etapa: 200, apontamento: 140,
     agendamento: 110, agenda: 150, usuario: 150, status: 100, horas: 60 };
   let larguras = { ...LARG_PADRAO, ...ler("larguras", {}) };
-  function aplicarLarguras() {
-    $("#colunas").innerHTML = `<col style="width:34px">` + VIS().map((c) => `<col data-col="${c.id}" style="width:${larguras[c.id] || 120}px">`).join("");
-    $("#tabela").style.width = `${34 + VIS().reduce((n, c) => n + (larguras[c.id] || 120), 0)}px`;
+  // 23/12/2026 (Fragoso): "Ajustar à tela" -- as colunas abaixo encolhem/esticam para a tabela caber na largura da janela,
+  // sem barra de rolagem lateral; as demais mantêm a largura. Proporção entre elas = larguras guardadas. Liga/desliga e fica salvo.
+  const COLS_FLEX = ["etapa", "nome", "agendamento", "agenda", "usuario", "apontamento"];
+  const MIN_FLEX = 60;
+  let ajustarTela = ler("ajustar-tela", true);
+  function largurasEfetivas() {
+    const vis = VIS(), ef = {};
+    vis.forEach((c) => { ef[c.id] = larguras[c.id] || 120; });
+    const flex = vis.filter((c) => COLS_FLEX.includes(c.id));
+    if (!ajustarTela || !flex.length) return ef;
+    const caixa = $("#tabela").parentElement.clientWidth - 2;
+    const fixo = 34 + vis.filter((c) => !COLS_FLEX.includes(c.id)).reduce((n, c) => n + ef[c.id], 0);
+    const pesos = flex.reduce((n, c) => n + ef[c.id], 0);
+    if (caixa - fixo < flex.length * MIN_FLEX) {
+      // janela estreita: nem com as 6 no mínimo cabe -> encolhe todas as colunas na mesma proporção
+      const total = vis.reduce((n, c) => n + ef[c.id], 0), alvo = caixa - 34, fator = alvo / total;
+      let usado = 0;
+      vis.forEach((c, i) => { ef[c.id] = i === vis.length - 1 ? Math.max(36, alvo - usado) : Math.max(36, Math.floor(ef[c.id] * fator)); usado += ef[c.id]; });
+      return ef;
+    }
+    const sobra = caixa - fixo;
+    let usado = 0;
+    flex.forEach((c, i) => {
+      const w = i === flex.length - 1 ? sobra - usado : Math.max(MIN_FLEX, Math.floor(sobra * ef[c.id] / pesos));
+      ef[c.id] = Math.max(MIN_FLEX, w); usado += ef[c.id];
+    });
+    return ef;
   }
+  function aplicarLarguras() {
+    const ef = largurasEfetivas();
+    $("#colunas").innerHTML = `<col style="width:34px">` + VIS().map((c) => `<col data-col="${c.id}" style="width:${ef[c.id]}px">`).join("");
+    $("#tabela").style.width = `${34 + VIS().reduce((n, c) => n + ef[c.id], 0)}px`;
+    const bt = $("#btn-ajustar");
+    if (bt) { bt.classList.toggle("secundario", !ajustarTela); bt.textContent = ajustarTela ? "↔ Ajustado à tela" : "↔ Ajustar à tela";
+      bt.title = ajustarTela ? "Etapa, Name, Agendamento, Agenda, Usuário cliente e Apontamento se ajustam à largura da janela. Clique para desligar."
+        : "Ajusta Etapa, Name, Agendamento, Agenda, Usuário cliente e Apontamento para a tabela caber na tela sem rolagem lateral"; }
+  }
+  let _timerAjuste = 0;
+  window.addEventListener("resize", () => { clearTimeout(_timerAjuste); _timerAjuste = setTimeout(() => { if (ajustarTela) aplicarLarguras(); }, 100); });
   $("#cabecalho-tabela").addEventListener("mousedown", (e) => {
     const alca = e.target.closest(".alca"); if (!alca) return;
     e.preventDefault(); e.stopPropagation();
-    const col = alca.parentElement.dataset.col, x0 = e.clientX, w0 = larguras[col] || 120;
+    const col = alca.parentElement.dataset.col, x0 = e.clientX, w0 = ajustarTela && COLS_FLEX.includes(col) ? largurasEfetivas()[col] : larguras[col] || 120;
     alca.classList.add("ativa");
     const mover = (ev) => { larguras[col] = Math.max(40, Math.round(w0 + ev.clientX - x0)); aplicarLarguras(); };
     const soltar = () => { alca.classList.remove("ativa"); document.removeEventListener("mousemove", mover); document.removeEventListener("mouseup", soltar);
@@ -707,7 +746,7 @@
       else if (col === "etapa") {
         const o = await carregarOpcoes();
         const modelo = (t.etapa || "").match(/^(\d+) - /)?.[1];
-        const todas = [...new Set([t.etapa, ...o.etapas].filter(Boolean))];
+        const todas = [...new Set([...ETAPAS_CLICKUP, t.etapa, ...o.etapas].filter(Boolean))];
         const doModelo = todas.filter((e) => modelo ? e.startsWith(modelo + " - ") : !/^\d+ - /.test(e));
         const outras = todas.filter((e) => !doModelo.includes(e));
         campo = `<select data-v><optgroup label="${modelo ? `Modelo ${modelo}` : "Avulsas"}">${doModelo.map((e) => opt(e, e, t.etapa)).join("")}</optgroup>` +
@@ -863,6 +902,7 @@
     const td = e.target.closest("td.ed"); if (td) return abrirEditor(td);
     const tr = e.target.closest("tr.grupo"); if (!tr) return; const g = tr.dataset.grupo;
     recolhidos.has(g) ? recolhidos.delete(g) : recolhidos.add(g); desenhar(); };
+  $("#btn-ajustar").onclick = () => { ajustarTela = !ajustarTela; gravar("ajustar-tela", ajustarTela); aplicarLarguras(); };
   $("#btn-recolher").onclick = () => { const gc = agrupar && COL[agrupar.col]; if (!gc) return; const todos = new Set(filtradas().map((t) => chaveGrupo(gc, t)));
     recolhidos = recolhidos.size ? new Set() : todos; desenhar(); };
   $("#btn-ordem").onclick = () => { $("#painel-ordem").classList.toggle("aberto"); painelOrdem(); };
