@@ -8,6 +8,12 @@ Formato da versão: **MAIOR.MENOR.CORREÇÃO** (ex.: 1.2.3)
 Cada publicação no GitHub ganha uma versão aqui, a mesma no rodapé das telas e
 uma etiqueta (tag) `vX.Y.Z` no repositório.
 
+## 1.31.0 — 30/12/2026
+- Lançar ClickUp: lançamento de tarefas SUSPENSO. A tela abre, mostra o aviso vermelho "Lançamento suspenso"
+  e o botão fica desligado; o serviço também recusa o lançamento antes de chamar o ClickUp.
+- Central do PC: a mesma trava fica em dados/lancar_suspenso.json ("suspenso": false ou apagar o arquivo reativa).
+- A trava do pacote vem no arquivo servico/lancar_suspenso.json do pacote; para reativar, sai uma versão nova sem ele.
+
 ## 1.30.1 — 23/12/2026
 - Agrupado p/Lançar (PMO): o editor e o filtro de Etapa mostram todas as opções do campo Etapa do ClickUp (antes só as
   que já apareciam nas tarefas lidas).

@@ -1,5 +1,5 @@
 {
- "versao": "1.25.1",
- "sha256": "db978a9601fa9fa17a15abb68915228b25f9b4cd3edcfde609f49ad402702d8b",
- "novidades": "## 1.25.1 — 11/12/2026\n- (As versões 1.23.0 a 1.25.0 ainda estão só no PC; não mudaram o Lançar ClickUp.)\n- Lançar ClickUp: a tarefa avulsa passa a entrar na tarefa pai \"Atendimento Avulso da Base\" da lista do parceiro\n  (nome novo da antiga \"1-Atendimento Base\", renomeada no ClickUp em 10/12/2026), com o mês dentro dela, como antes.\n  Sem o ajuste, o Lançar criava uma \"1-Atendimento Base\" duplicada. O nome antigo ainda é aceito, com aviso para renomear;\n  com duas pais na lista, usa a aberta e mais antiga.\n- Status Report: \"Atendimento Avulso da Base\" continua agrupado em \"Atendimentos avulsos\"."
+ "versao": "1.31.0",
+ "sha256": "51da0d8d961c7b2acdbb33bb76fd7e92d7123b2344f6eac73b8d033b80b40ecb",
+ "novidades": "## 1.31.0 — 30/12/2026\n- Lançar ClickUp: lançamento de tarefas SUSPENSO. A tela abre, mostra o aviso vermelho \"Lançamento suspenso\"\n  e o botão fica desligado; o serviço também recusa o lançamento antes de chamar o ClickUp.\n- A trava vem no arquivo servico/lancar_suspenso.json do pacote; para reativar, sai uma versão nova sem ele."
 }
