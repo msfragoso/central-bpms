@@ -21,6 +21,7 @@
     </div>
     <span class="ultimo-uso" data-ultimo-uso="lancar"></span>
   </div>
+  <div class="aviso erro oculto" id="aviso-suspenso" style="margin-bottom:14px"></div>
   <p class="explicacao" data-texto="card.lancar.descricao">Demanda avulsa de parceiro: escolhe a FAP, preenche os campos padrão do PMO e cria a tarefa na subtarefa do mês.</p>
 
   <div class="grade duas">
@@ -234,6 +235,13 @@
     } catch (e) {
       toast(e.message, "erro"); return;
     }
+    if (opcoes.suspenso) {  // 30/12/2026: lançamento suspenso (dados/lancar_suspenso.json)
+      const s = opcoes.suspenso, av = $("#aviso-suspenso");
+      av.innerHTML = `<b>Lançamento suspenso${s.desde ? " desde " + esc(s.desde) : ""}.</b> A tela abre para consulta, mas não cria tarefas no ClickUp.`
+        + (s.motivo ? `<br>Motivo: ${esc(s.motivo)}` : "");
+      av.classList.remove("oculto");
+      const b = $("#btn-lancar"); b.disabled = true; b.textContent = "Lançamento suspenso";
+    }
     buscaParceiro = busca($("#parceiro"), opcoes.parceiros, { onEscolher: () => $("#origem").focus() });
     buscaResp = busca($("#responsavel"), []);
     buscaPeriodo = busca($("#periodo"), opcoes.periodos, { livre: true });
@@ -294,6 +302,7 @@
   area.addEventListener("drop", (e) => somarAnexos([...(e.dataTransfer.files || [])]));
 
   $("#btn-lancar").onclick = async () => {
+    if (opcoes && opcoes.suspenso) { toast("Lançamento suspenso.", "erro"); return; }
     const d = {
       parceiro: $("#parceiro").value, origem: $("#origem").value, titulo: $("#titulo").value.trim(),
       usuario: $("#usuario").value.trim(), detalhamento: $("#detalhamento").value.trim(),

@@ -11,6 +11,35 @@ from nucleo import PASTAS, ErroUsuario, data_br, exigir_confirmacao, gravar_json
 
 ARQ_MEMORIA = "ultimo_lancamento.json"
 
+# 30/12/2026 (Fragoso): lançamento SUSPENSO. A chave fica em dados/lancar_suspenso.json, lida a cada pedido:
+#   {"suspenso": true, "desde": "30/12/2026", "motivo": "..."}
+# Para voltar a lançar: trocar "suspenso" para false (ou apagar o arquivo). Não precisa reiniciar o serviço.
+# Pacote distribuído (outros PCs): a mesma chave vai junto do código, ao lado deste arquivo
+# (servico/lancar_suspenso.json); para reativar lá, publicar versão nova do pacote sem ela.
+# Basta uma das duas dizer "suspenso": true. Sem nenhuma, a tela funciona normalmente.
+ARQ_SUSPENSO = "lancar_suspenso.json"
+
+
+def _suspensao():
+    junto_do_codigo = None
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), ARQ_SUSPENSO), encoding="utf-8") as f:
+            junto_do_codigo = json.load(f)
+    except (OSError, ValueError):
+        pass
+    for dados in (ler_json_dados(ARQ_SUSPENSO), junto_do_codigo):
+        if isinstance(dados, dict) and dados.get("suspenso"):
+            return dados
+    return None
+
+
+def _barrar_se_suspenso():
+    s = _suspensao()
+    if s:
+        desde = f" desde {s['desde']}" if s.get("desde") else ""
+        motivo = f" Motivo: {s['motivo']}" if s.get("motivo") else ""
+        raise ErroUsuario(f"Lançamento de tarefas por esta tela está suspenso{desde}.{motivo}")
+
 
 def _motor():
     import lancar_tarefas_clickup as m  # importa credenciais (cofre do Windows) na 1ª vez
@@ -39,6 +68,7 @@ def opcoes(req):
         "periodos": list(m.atualizar_opcoes_periodo().keys()),  # 26/10/2026: opções atuais do ClickUp
         "membros": m.carregar_membros_cache(),
         "memoria": _memoria(),
+        "suspenso": _suspensao(),  # 30/12/2026
     }
 
 
@@ -302,6 +332,7 @@ def _enviar_anexos(task_id, anexos):
 
 @rota("POST", "/api/lancar")
 def lancar(req):
+    _barrar_se_suspenso()  # 30/12/2026: servidor recusa mesmo se a tela for burlada
     exigir_confirmacao(req)
     m = _motor()
     c = req.corpo
